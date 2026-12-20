@@ -282,6 +282,7 @@
         '<div class="panel-head"><h2>Input Nilai Ekstrakurikuler</h2>' +
         '<div class="toolbar">' +
         '<button class="btn ok" id="btnCetakSemua">Cetak Semua</button>' +
+        '<button class="btn ok" id="btnUnduhPdf">Unduh PDF</button>' +
         '<button class="btn" id="btnExportNilai">Export CSV</button>' +
         '<button class="btn primary" id="btnSimpanNilai">Simpan Semua</button>' +
         '</div></div>' +
@@ -300,6 +301,7 @@
         $('btnSimpanNilai').addEventListener('click', saveNilai);
         $('btnExportNilai').addEventListener('click', exportNilai);
         $('btnCetakSemua').addEventListener('click', cetakSemua);
+        $('btnUnduhPdf').addEventListener('click', unduhPdfSemua);
         loadNilai();
       }
     }
@@ -369,7 +371,8 @@
         '<td>' + esc(r.kelas) + '</td>' +
         '<td><select class="pred">' + predikatOptions(r.predikat) + '</select></td>' +
         '<td><textarea class="desc" placeholder="Deskripsi capaian...">' + esc(r.deskripsi) + '</textarea></td>' +
-        '<td class="act"><button class="btn small" data-print="' + esc(r.nis) + '">Cetak</button></td>' +
+        '<td class="act"><button class="btn small" data-print="' + esc(r.nis) + '">Cetak</button> ' +
+        '<button class="btn small" data-pdf="' + esc(r.nis) + '">PDF</button></td>' +
         '</tr>';
     });
     html += '</tbody></table>';
@@ -379,6 +382,9 @@
 
     wrap.querySelectorAll('[data-print]').forEach(function (b) {
       b.addEventListener('click', function () { cetakRaport(b.dataset.print); });
+    });
+    wrap.querySelectorAll('[data-pdf]').forEach(function (b) {
+      b.addEventListener('click', function () { unduhPdfSiswa(b.dataset.pdf); });
     });
   }
 
@@ -486,11 +492,9 @@
     });
   }
 
-  function cetakSemua() {
-    if (!nilaiRows.length) { toast('Tidak ada data untuk dicetak.', 'err'); return; }
-    toast('Menyiapkan ' + nilaiRows.length + ' raport...');
+  /** Mengambil HTML seluruh raport pada daftar nilai (urut), dipakai cetak & unduh PDF. */
+  function ambilSemuaRaport() {
     var hasil = [];
-
     var chain = Promise.resolve();
     nilaiRows.forEach(function (r) {
       chain = chain.then(function () {
@@ -501,10 +505,74 @@
         }).then(function (data) { hasil.push(buildRaportHtml(data)); });
       });
     });
+    return chain.then(function () { return hasil; });
+  }
 
-    chain.then(function () {
+  function cetakSemua() {
+    if (!nilaiRows.length) { toast('Tidak ada data untuk dicetak.', 'err'); return; }
+    toast('Menyiapkan ' + nilaiRows.length + ' raport...');
+    ambilSemuaRaport().then(function (hasil) {
       if (!hasil.length) { toast('Tidak ada raport yang bisa dicetak.', 'err'); return; }
       doPrint(hasil);
+    }).catch(function (err) { toast(err.message, 'err'); });
+  }
+
+  /** Membuat berkas PDF dari satu atau beberapa HTML raport lalu mengunduhnya. */
+  function generatePdf(htmlList, filename) {
+    if (typeof html2pdf === 'undefined') {
+      toast('Pustaka PDF belum termuat. Periksa koneksi internet lalu muat ulang halaman.', 'err');
+      return;
+    }
+    var wrap = document.createElement('div');
+    wrap.style.position = 'fixed';
+    wrap.style.left = '-10000px';
+    wrap.style.top = '0';
+    wrap.style.width = '794px';        // lebar kertas A4 (96dpi)
+    wrap.style.background = '#ffffff';
+    wrap.innerHTML = htmlList.join('<div class="html2pdf__page-break"></div>');
+    document.body.appendChild(wrap);
+
+    var namaFile = String(filename || 'raport.pdf').replace(/[\\/:*?"<>|]+/g, '-');
+
+    html2pdf().set({
+      margin: [10, 10, 10, 10],
+      filename: namaFile,
+      image: { type: 'jpeg', quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+      pagebreak: { mode: ['css', 'legacy'] }
+    }).from(wrap).save().then(function () {
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      toast('PDF berhasil diunduh.', 'ok');
+    }).catch(function (err) {
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      toast('Gagal membuat PDF: ' + ((err && err.message) || err), 'err');
+    });
+  }
+
+  function namaFilePdf(label) {
+    return 'raport_' + label + '_' + state.filter.semester + '_' +
+      state.filter.tahun.replace('/', '-') + '.pdf';
+  }
+
+  function unduhPdfSemua() {
+    if (!nilaiRows.length) { toast('Tidak ada data untuk diunduh.', 'err'); return; }
+    toast('Menyiapkan ' + nilaiRows.length + ' raport ke PDF...');
+    ambilSemuaRaport().then(function (hasil) {
+      if (!hasil.length) { toast('Tidak ada raport yang bisa diunduh.', 'err'); return; }
+      generatePdf(hasil, namaFilePdf(state.filter.kode));
+    }).catch(function (err) { toast(err.message, 'err'); });
+  }
+
+  function unduhPdfSiswa(nis) {
+    var r = nilaiRows.filter(function (x) { return x.nis === nis; })[0] || {};
+    toast('Menyiapkan PDF...');
+    api('raportSiswa', {
+      nis: nis,
+      tahun_ajaran: state.filter.tahun,
+      semester: state.filter.semester
+    }).then(function (data) {
+      generatePdf([buildRaportHtml(data)], namaFilePdf(r.nama || nis));
     }).catch(function (err) { toast(err.message, 'err'); });
   }
 
