@@ -4,7 +4,7 @@
  * Contoh: https://script.google.com/macros/s/AKfycb..../exec
  */
 window.APP_CONFIG = {
-  API_URL: 'https://script.google.com/macros/s/GANTI_DENGAN_DEPLOYMENT_ID/exec',
+  API_URL: 'https://script.google.com/macros/s/AKfycbxAydCgKADazwzu72uQY4WufhCyVjhGAdh5qxD3SMr2hy6BhrCWQkiigl7H9GnWbm4j/exec',
 
   APP_TITLE: 'Raport Ekstrakurikuler',
   TAHUN_AJARAN: '2025/2026',
