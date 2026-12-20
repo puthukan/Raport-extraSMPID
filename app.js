@@ -47,11 +47,23 @@
     $('modalBox').innerHTML = '';
   }
 
-  function todayID() {
-    var d = new Date();
-    var bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
-      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-    return d.getDate() + ' ' + bulan[d.getMonth()] + ' ' + d.getFullYear();
+  var BULAN_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+
+  /** Menyeragamkan tanggal menjadi format "23 Desember 2026".
+      Menerima Date, teks ISO, atau hasil toString() Date dari Spreadsheet
+      (cth: "Wed Dec 23 2026 00:00:00 GMT+0700 (Waktu Indonesia Barat)").
+      Bila kosong / tidak terbaca, memakai tanggal hari ini. */
+  function formatTanggalID(v) {
+    var d;
+    if (v instanceof Date) {
+      d = v;
+    } else {
+      var s = String(v == null ? '' : v).trim();
+      if (s) d = new Date(s.replace(/\s*\([^)]*\)\s*$/, ''));
+    }
+    if (!d || isNaN(d.getTime())) d = new Date();
+    return d.getDate() + ' ' + BULAN_ID[d.getMonth()] + ' ' + d.getFullYear();
   }
 
   function downloadCSV(filename, rows) {
@@ -293,7 +305,6 @@
         '<div class="panel-head"><h2>Input Nilai Ekstrakurikuler</h2>' +
         '<div class="toolbar">' +
         '<button class="btn ok" id="btnCetakSemua">Cetak Semua</button>' +
-        '<button class="btn ok" id="btnUnduhPdf">Unduh PDF</button>' +
         '<button class="btn" id="btnExportNilai">Export CSV</button>' +
         '<button class="btn primary" id="btnSimpanNilai">Simpan Semua</button>' +
         '</div></div>' +
@@ -312,7 +323,6 @@
         $('btnSimpanNilai').addEventListener('click', saveNilai);
         $('btnExportNilai').addEventListener('click', exportNilai);
         $('btnCetakSemua').addEventListener('click', cetakSemua);
-        $('btnUnduhPdf').addEventListener('click', unduhPdfSemua);
         loadNilai();
       }
     }
@@ -382,8 +392,7 @@
         '<td>' + esc(r.kelas) + '</td>' +
         '<td><select class="pred">' + predikatOptions(r.predikat) + '</select></td>' +
         '<td><textarea class="desc" placeholder="Deskripsi capaian...">' + esc(r.deskripsi) + '</textarea></td>' +
-        '<td class="act"><button class="btn small" data-print="' + esc(r.nis) + '">Cetak</button> ' +
-        '<button class="btn small" data-pdf="' + esc(r.nis) + '">PDF</button></td>' +
+        '<td class="act"><button class="btn small" data-print="' + esc(r.nis) + '">Cetak</button></td>' +
         '</tr>';
     });
     html += '</tbody></table>';
@@ -393,9 +402,6 @@
 
     wrap.querySelectorAll('[data-print]').forEach(function (b) {
       b.addEventListener('click', function () { cetakRaport(b.dataset.print); });
-    });
-    wrap.querySelectorAll('[data-pdf]').forEach(function (b) {
-      b.addEventListener('click', function () { unduhPdfSiswa(b.dataset.pdf); });
     });
   }
 
@@ -477,7 +483,7 @@
       '<div class="rp-foot">' +
       '<div class="box"><div>Mengetahui,</div><div>Orang Tua/Wali</div>' +
       '<div class="space"></div><div>................................................</div></div>' +
-      '<div class="box"><div>' + esc(st.kota || '') + ', ' + esc(st.tanggal_raport || todayID()) + '</div>' +
+      '<div class="box"><div>' + esc(st.kota || '') + ', ' + esc(formatTanggalID(st.tanggal_raport)) + '</div>' +
       '<div>Kepala Sekolah</div><div class="space"></div>' +
       '<div><b><u>' + esc(st.kepala_sekolah || '................................') + '</u></b><br>' +
       'NIP. ' + esc(st.nip_kepala_sekolah || '................................') + '</div></div>' +
@@ -553,125 +559,6 @@
     ambilSemuaRaport().then(function (hasil) {
       if (!hasil.length) { toast('Tidak ada raport yang bisa dicetak.', 'err'); return; }
       doPrint(hasil);
-    }).catch(function (err) { toast(err.message, 'err'); });
-  }
-
-  /** Membuat berkas PDF dari satu atau beberapa HTML raport lalu mengunduhnya.
-      Tiap raport digambar sendiri-sendiri ke kanvas (menghindari batas tinggi
-      kanvas dan masalah kloning pada pustaka html2pdf) lalu diletakkan sebagai
-      halaman pada satu berkas PDF. */
-  function generatePdf(htmlList, filename) {
-    var h2c = window.html2canvas;
-    var JsPDF = window.jspdf && window.jspdf.jsPDF;
-    if (typeof h2c !== 'function' || !JsPDF) {
-      toast('Pustaka PDF belum termuat. Periksa koneksi internet lalu muat ulang halaman.', 'err');
-      return;
-    }
-
-    var namaFile = String(filename || 'raport.pdf').replace(/[\\/:*?"<>|]+/g, '-');
-
-    // Area render harus berada di dalam viewport, jika tidak html2canvas
-    // menghasilkan kanvas kosong.
-    var holder = document.createElement('div');
-    holder.id = 'pdfRenderArea';
-    holder.style.cssText = 'position:absolute;left:0;top:0;width:794px;' +
-      'background:#ffffff;z-index:9998;';
-    document.body.appendChild(holder);
-
-    var tip = document.createElement('div');
-    tip.style.cssText = 'position:fixed;top:8px;left:8px;z-index:9999;' +
-      'background:#111827;color:#fff;padding:6px 10px;border-radius:6px;font-size:12px;';
-    tip.textContent = 'Menyiapkan PDF...';
-    document.body.appendChild(tip);
-
-    // Geser ke atas dulu: html2canvas memakai koordinat viewport, sehingga bila
-    // halaman sedang di-scroll hasil tangkapan bisa berupa halaman kosong.
-    var posX = window.scrollX, posY = window.scrollY;
-    window.scrollTo(0, 0);
-
-    var pdf = new JsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
-    var lebarHalaman = pdf.internal.pageSize.getWidth();
-    var tinggiHalaman = pdf.internal.pageSize.getHeight();
-    var margin = 10;
-    var lebarMaks = lebarHalaman - margin * 2;
-    var tinggiMaks = tinggiHalaman - margin * 2;
-
-    function bersihkan() {
-      if (holder.parentNode) holder.parentNode.removeChild(holder);
-      if (tip.parentNode) tip.parentNode.removeChild(tip);
-      window.scrollTo(posX, posY);
-    }
-
-    function gambarKe(idx) {
-      if (idx >= htmlList.length) {
-        pdf.save(namaFile);
-        bersihkan();
-        toast('PDF berhasil diunduh.', 'ok');
-        return;
-      }
-
-      tip.textContent = 'Menyiapkan PDF ' + (idx + 1) + '/' + htmlList.length + '...';
-      holder.innerHTML = htmlList[idx];
-
-      // Beri kesempatan browser menata layout sebelum ditangkap.
-      requestAnimationFrame(function () {
-        requestAnimationFrame(function () {
-          h2c(holder, {
-            scale: 2,
-            useCORS: true,
-            backgroundColor: '#ffffff',
-            scrollX: 0,
-            scrollY: 0,
-            windowWidth: document.documentElement.clientWidth,
-            width: holder.scrollWidth,
-            height: holder.scrollHeight
-          }).then(function (canvas) {
-            var rasio = Math.min(lebarMaks / canvas.width, tinggiMaks / canvas.height);
-            var w = canvas.width * rasio;
-            var h = canvas.height * rasio;
-            if (idx > 0) pdf.addPage();
-            pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG',
-              (lebarHalaman - w) / 2, margin, w, h);
-            gambarKe(idx + 1);
-          }).catch(function (err) {
-            bersihkan();
-            toast('Gagal membuat PDF: ' + ((err && err.message) || err), 'err');
-          });
-        });
-      });
-    }
-
-    try {
-      gambarKe(0);
-    } catch (err) {
-      bersihkan();
-      toast('Gagal membuat PDF: ' + ((err && err.message) || err), 'err');
-    }
-  }
-
-  function namaFilePdf(label) {
-    return 'raport_' + label + '_' + state.filter.semester + '_' +
-      state.filter.tahun.replace('/', '-') + '.pdf';
-  }
-
-  function unduhPdfSemua() {
-    if (!nilaiRows.length) { toast('Tidak ada data untuk diunduh.', 'err'); return; }
-    toast('Menyiapkan ' + nilaiRows.length + ' raport ke PDF...');
-    ambilSemuaRaport().then(function (hasil) {
-      if (!hasil.length) { toast('Tidak ada raport yang bisa diunduh.', 'err'); return; }
-      generatePdf(hasil, namaFilePdf(state.filter.kode));
-    }).catch(function (err) { toast(err.message, 'err'); });
-  }
-
-  function unduhPdfSiswa(nis) {
-    var r = nilaiRows.filter(function (x) { return x.nis === nis; })[0] || {};
-    toast('Menyiapkan PDF...');
-    api('raportSiswa', {
-      nis: nis,
-      tahun_ajaran: state.filter.tahun,
-      semester: state.filter.semester
-    }).then(function (data) {
-      generatePdf([buildRaportHtml(data)], namaFilePdf(r.nama || nis));
     }).catch(function (err) { toast(err.message, 'err'); });
   }
 
