@@ -243,10 +243,9 @@
 
   function filterBar() {
     var kode = state.filter.kode;
-    var pembinaSaja = state.user.role !== 'admin';
     return '<div class="toolbar">' +
       '<label class="field"><span>Ekstrakurikuler</span>' +
-      '<select id="fKode"' + (pembinaSaja || state.ekstra.length < 2 ? ' disabled' : '') + '>' +
+      '<select id="fKode"' + (state.ekstra.length < 2 ? ' disabled' : '') + '>' +
       ekstraOptions(kode) + '</select></label>' +
       '<label class="field"><span>Kelas</span><select id="fKelas">' + kelasOptions(state.filter.kelas) + '</select></label>' +
       '<label class="field"><span>Semester</span><select id="fSemester">' + semesterOptions(state.filter.semester) + '</select></label>' +
