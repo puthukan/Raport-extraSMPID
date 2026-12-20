@@ -1,5 +1,5 @@
 /* =========================================================================
-   Raport Ekstrakurikuler - Frontend (vanilla JS)
+   Rapor Muatan Lokal Sekolah - Frontend (vanilla JS)
    Backend: Google Apps Script  |  Database: Google Spreadsheet
    ========================================================================= */
 (function () {
@@ -174,14 +174,14 @@
     admin: [
       { id: 'penilaian', icon: '\u270E', label: 'Input Nilai' },
       { id: 'siswa', icon: '\u263A', label: 'Data Siswa' },
-      { id: 'ekstra', icon: '\u2691', label: 'Ekstrakurikuler' },
+      { id: 'ekstra', icon: '\u2691', label: 'Muatan Lokal' },
       { id: 'pembina', icon: '\u2691', label: 'Guru Pembina' },
-      { id: 'anggota', icon: '\u2714', label: 'Anggota Ekstra' },
+      { id: 'anggota', icon: '\u2714', label: 'Anggota Mulok' },
       { id: 'pengaturan', icon: '\u2699', label: 'Pengaturan' }
     ],
     pembina: [
       { id: 'penilaian', icon: '\u270E', label: 'Input Nilai' },
-      { id: 'anggota', icon: '\u2714', label: 'Anggota Ekstra' }
+      { id: 'anggota', icon: '\u2714', label: 'Anggota Mulok' }
     ]
   };
 
@@ -267,7 +267,7 @@
   function filterBar() {
     var kode = state.filter.kode;
     return '<div class="toolbar">' +
-      '<label class="field"><span>Ekstrakurikuler</span>' +
+      '<label class="field"><span>Muatan Lokal</span>' +
       '<select id="fKode"' + (state.ekstra.length < 2 ? ' disabled' : '') + '>' +
       ekstraOptions(kode) + '</select></label>' +
       '<label class="field"><span>Kelas</span><select id="fKelas">' + kelasOptions(state.filter.kelas) + '</select></label>' +
@@ -292,8 +292,8 @@
   PAGES.penilaian = {
     render: function () {
       if (!state.ekstra.length) {
-        return '<div class="panel"><div class="empty">Belum ada data ekstrakurikuler.<br>' +
-          (state.user.role === 'admin' ? 'Tambahkan pada menu <b>Ekstrakurikuler</b> terlebih dahulu.' : 'Hubungi administrator.') +
+        return '<div class="panel"><div class="empty">Belum ada data muatan lokal.<br>' +
+          (state.user.role === 'admin' ? 'Tambahkan pada menu <b>Muatan Lokal</b> terlebih dahulu.' : 'Hubungi administrator.') +
           '</div></div>';
       }
       if (state.user.role !== 'admin' && !state.kelas.length) {
@@ -302,7 +302,7 @@
       }
       return '' +
         '<div class="panel">' +
-        '<div class="panel-head"><h2>Input Nilai Ekstrakurikuler</h2>' +
+        '<div class="panel-head"><h2>Input Nilai Muatan Lokal</h2>' +
         '<div class="toolbar">' +
         '<button class="btn ok" id="btnCetakSemua">Cetak Semua</button>' +
         '<button class="btn" id="btnExportNilai">Export CSV</button>' +
@@ -313,7 +313,7 @@
         '<div class="panel">' +
         '<div class="panel-head"><h2>Daftar Nilai</h2><span class="muted small" id="infoRows">Tekan "Muat Data"</span></div>' +
         '<div class="panel-body flush"><div class="table-wrap" id="tblWrap">' +
-        '<div class="empty">Pilih ekstrakurikuler lalu tekan <b>Muat Data</b>.</div>' +
+        '<div class="empty">Pilih muatan lokal lalu tekan <b>Muat Data</b>.</div>' +
         '</div></div></div>';
     },
     after: function () {
@@ -331,7 +331,7 @@
   function loadNilai() {
     var btn = $('btnMuat');
     readFilter();
-    if (!state.filter.kode) { toast('Pilih ekstrakurikuler terlebih dahulu.', 'err'); return; }
+    if (!state.filter.kode) { toast('Pilih muatan lokal terlebih dahulu.', 'err'); return; }
     loading(btn, true, 'Memuat...');
 
     Promise.all([
@@ -373,8 +373,8 @@
   function renderNilaiTable() {
     var wrap = $('tblWrap');
     if (!nilaiRows.length) {
-      wrap.innerHTML = '<div class="empty">Belum ada siswa yang terdaftar pada ekstrakurikuler ini.<br>' +
-        'Tambahkan pada menu <b>Anggota Ekstra</b>.</div>';
+      wrap.innerHTML = '<div class="empty">Belum ada siswa yang terdaftar pada muatan lokal ini.<br>' +
+        'Tambahkan pada menu <b>Anggota Mulok</b>.</div>';
       $('infoRows').textContent = '0 siswa';
       return;
     }
@@ -437,7 +437,7 @@
 
   function exportNilai() {
     if (!nilaiRows.length) { toast('Tidak ada data untuk diekspor.', 'err'); return; }
-    var rows = [['No', 'NIS', 'Nama', 'Kelas', 'Ekstrakurikuler', 'Tahun Ajaran', 'Semester', 'Predikat', 'Deskripsi']];
+    var rows = [['No', 'NIS', 'Nama', 'Kelas', 'Muatan Lokal', 'Tahun Ajaran', 'Semester', 'Predikat', 'Deskripsi']];
     var ekstra = state.ekstra.filter(function (e) { return e.kode === state.filter.kode; })[0];
     var namaEkstra = ekstra ? ekstra.nama : state.filter.kode;
 
@@ -468,7 +468,7 @@
       '<div class="rp-school">' + esc(st.nama_sekolah || '-') + '</div>' +
       '<div class="rp-addr">' + esc(st.alamat_sekolah || '') + '</div>' +
       '</div>' +
-      '<div class="rp-title">LAPORAN HASIL BELAJAR EKSTRAKURIKULER</div>' +
+      '<div class="rp-title">LAPORAN HASIL BELAJAR MUATAN LOKAL</div>' +
       '<table class="rp-ident">' +
       '<tr><td class="k">Nama Peserta Didik</td><td class="s">:</td><td><b>' + esc(d.siswa.nama) + '</b></td></tr>' +
       '<tr><td class="k">NIS / NISN</td><td class="s">:</td><td>' + esc(d.siswa.nis) + ' / ' + esc(d.siswa.nisn || '-') + '</td></tr>' +
@@ -477,7 +477,7 @@
       '<tr><td class="k">Semester</td><td class="s">:</td><td>' + esc(d.semester) + '</td></tr>' +
       '</table>' +
       '<table class="rp-table"><thead><tr>' +
-      '<th style="width:40px">No</th><th style="width:170px">Ekstrakurikuler</th>' +
+      '<th style="width:40px">No</th><th style="width:170px">Muatan Lokal</th>' +
       '<th style="width:90px">Predikat</th><th>Deskripsi Capaian</th>' +
       '</tr></thead><tbody>' + body + '</tbody></table>' +
       '<div class="rp-foot">' +
@@ -487,6 +487,10 @@
       '<div>Kepala Sekolah</div><div class="space"></div>' +
       '<div><b><u>' + esc(st.kepala_sekolah || '................................') + '</u></b><br>' +
       'NIP. ' + esc(st.nip_kepala_sekolah || '................................') + '</div></div>' +
+      '</div>' +
+      '<div class="rp-pagefoot">' +
+      '<span>' + esc([d.siswa.nis, d.siswa.nisn || '-', d.siswa.nama].join('_')) + '</span>' +
+      '<span>Halaman ' + (d.halaman || 1) + ' dari ' + (d.total || 1) + '</span>' +
       '</div>' +
       '</div>';
   }
@@ -535,7 +539,7 @@
         });
       });
 
-      return nilaiRows.map(function (r) {
+      return nilaiRows.map(function (r, i) {
         var s = siswaMap[String(r.nis)] || {};
         return buildRaportHtml({
           siswa: {
@@ -547,7 +551,9 @@
           settings: state.settings || {},
           tahun_ajaran: state.filter.tahun,
           semester: state.filter.semester,
-          nilai: nilaiBySiswa[String(r.nis)] || []
+          nilai: nilaiBySiswa[String(r.nis)] || [],
+          halaman: i + 1,
+          total: nilaiRows.length
         });
       });
     });
@@ -704,10 +710,10 @@
     });
   }
 
-  /* ========================== PAGE: EKSTRAKURIKULER ==================== */
+  /* ========================== PAGE: MUATAN LOKAL ==================== */
   PAGES.ekstra = {
     render: function () {
-      return '<div class="panel"><div class="panel-head"><h2>Daftar Ekstrakurikuler</h2>' +
+      return '<div class="panel"><div class="panel-head"><h2>Daftar Muatan Lokal</h2>' +
         '<button class="btn primary" id="btnAddEkstra">+ Tambah</button></div>' +
         '<div class="panel-body flush"><div class="table-wrap" id="tblWrap">' +
         '<div class="empty">Memuat data...</div></div></div></div>';
@@ -720,7 +726,7 @@
 
   function loadEkstra() {
     api('listEkstra', { semua: true }).then(function (data) {
-      if (!data.length) { $('tblWrap').innerHTML = '<div class="empty">Belum ada ekstrakurikuler.</div>'; return; }
+      if (!data.length) { $('tblWrap').innerHTML = '<div class="empty">Belum ada muatan lokal.</div>'; return; }
 
       var html = '<table class="data"><thead><tr><th class="num">No</th><th>Kode</th><th>Nama</th>' +
         '<th>Guru Pembina</th><th>Status</th><th class="act">Aksi</th></tr></thead><tbody>';
@@ -754,13 +760,13 @@
       return p.nama + (p.kelas ? ' (' + p.kelas + ')' : '');
     }).join(', ');
 
-    openModal('<h3>' + (isNew ? 'Tambah Ekstrakurikuler' : 'Edit Ekstrakurikuler') + '</h3>' +
+    openModal('<h3>' + (isNew ? 'Tambah Muatan Lokal' : 'Edit Muatan Lokal') + '</h3>' +
       '<label class="field"><span>Kode (singkat, tanpa spasi)</span><input type="text" id="mKode" value="' +
       esc(e.kode) + '"' + (isNew ? '' : ' readonly') + ' placeholder="cth: ASWAJA"></label>' +
-      '<label class="field"><span>Nama Ekstrakurikuler</span><input type="text" id="mNama" value="' + esc(e.nama) + '" placeholder="cth: Aswaja"></label>' +
+      '<label class="field"><span>Nama Muatan Lokal</span><input type="text" id="mNama" value="' + esc(e.nama) + '" placeholder="cth: Aswaja"></label>' +
       '<label class="field"><span>Keterangan</span><input type="text" id="mKet" value="' + esc(e.deskripsi) + '"></label>' +
       '<p class="muted small">Guru pembina: <b>' + (esc(pembinaTxt) || '-') + '</b><br>' +
-      'Pembina diatur pada menu <b>Guru Pembina</b> (kolom Ekstra &amp; Kelas), sehingga satu ekstrakurikuler ' +
+      'Pembina diatur pada menu <b>Guru Pembina</b> (kolom Mulok &amp; Kelas), sehingga satu muatan lokal ' +
       'dapat dibina oleh beberapa guru dari rombel berbeda.</p>' +
       '<label class="checkline"><input type="checkbox" id="mAktif"' + (e.aktif ? ' checked' : '') + '> Aktif</label>' +
       '<div class="modal-actions"><button class="btn" id="mCancel">Batal</button>' +
@@ -777,16 +783,16 @@
       if (!data.kode || !data.nama) { toast('Kode dan Nama wajib diisi.', 'err'); return; }
       loading($('mSave'), true, 'Menyimpan...');
       api('saveEkstra', { ekstra: data, baru: isNew }).then(function () {
-        closeModal(); toast('Data ekstrakurikuler tersimpan.', 'ok');
+        closeModal(); toast('Data muatan lokal tersimpan.', 'ok');
         refreshEkstra();
       }).catch(function (err) { toast(err.message, 'err'); loading($('mSave'), false); });
     });
   }
 
   function hapusEkstra(kode) {
-    if (!confirm('Hapus ekstrakurikuler "' + kode + '"? Data anggota dan nilai terkait juga akan dihapus.')) return;
+    if (!confirm('Hapus muatan lokal "' + kode + '"? Data anggota dan nilai terkait juga akan dihapus.')) return;
     api('deleteEkstra', { kode: kode }).then(function () {
-      toast('Ekstrakurikuler dihapus.', 'ok'); refreshEkstra();
+      toast('Muatan Lokal dihapus.', 'ok'); refreshEkstra();
     }).catch(function (err) { toast(err.message, 'err'); });
   }
 
@@ -804,13 +810,13 @@
     }
   };
 
-  /** Tabel centang pemetaan tugas: baris = ekstrakurikuler, kolom = kelas/rombel. */
+  /** Tabel centang pemetaan tugas: baris = muatan lokal, kolom = kelas/rombel. */
   function pairMatrixHtml(pairsSet) {
     if (!state.ekstra.length || !state.kelas.length) {
-      return '<p class="muted small">Lengkapi data <b>Ekstrakurikuler</b> dan <b>Kelas</b> ' +
+      return '<p class="muted small">Lengkapi data <b>Muatan Lokal</b> dan <b>Kelas</b> ' +
         '(isi kolom Kelas pada menu Data Siswa) terlebih dahulu untuk mengatur pemetaan tugas.</p>';
     }
-    var head = '<tr><th>Ekstrakurikuler</th>' + state.kelas.map(function (k) {
+    var head = '<tr><th>Muatan Lokal</th>' + state.kelas.map(function (k) {
       return '<th style="text-align:center">' + esc(k) + '</th>';
     }).join('') + '</tr>';
 
@@ -832,7 +838,7 @@
       if (!data.length) { $('tblWrap').innerHTML = '<div class="empty">Belum ada akun.</div>'; return; }
 
       var html = '<table class="data"><thead><tr><th class="num">No</th><th>Username</th><th>Nama</th>' +
-        '<th>Peran</th><th>Ekstra yang Dibina</th><th>Kelas / Rombel</th><th>Pemetaan Tugas</th><th>Status</th><th class="act">Aksi</th></tr></thead><tbody>';
+        '<th>Peran</th><th>Mulok yang Dibina</th><th>Kelas / Rombel</th><th>Pemetaan Tugas</th><th>Status</th><th class="act">Aksi</th></tr></thead><tbody>';
       data.forEach(function (u, i) {
         html += '<tr><td class="num">' + (i + 1) + '</td><td><b>' + esc(u.username) + '</b></td>' +
           '<td>' + esc(u.nama) + '</td>' +
@@ -880,13 +886,13 @@
       '<label class="field"><span>Peran</span><select id="mRole">' +
       '<option value="pembina"' + (u.role === 'pembina' ? ' selected' : '') + '>Guru Pembina</option>' +
       '<option value="admin"' + (u.role === 'admin' ? ' selected' : '') + '>Administrator</option></select></label>' +
-      '<label class="field"><span>Ekstra yang Dibina</span>' +
+      '<label class="field"><span>Mulok yang Dibina</span>' +
       (cekEkstra.length
         ? cekEkstra.map(function (k) {
           return '<label class="checkline"><input type="checkbox" class="mEkstra" value="' + esc(k) + '"' +
             (dipilih.indexOf(k) >= 0 ? ' checked' : '') + '> ' + esc(k) + '</label>';
         }).join('')
-        : '<p class="muted small">Belum ada data ekstrakurikuler.</p>') +
+        : '<p class="muted small">Belum ada data muatan lokal.</p>') +
       '</label>' +
       '<label class="field"><span>Kelas / Rombel yang Diampu</span>' +
       (cekKelas.length
@@ -898,17 +904,17 @@
           'Kosongkan untuk akun Administrator (akses semua kelas).</p>'
         : '<p class="muted small">Belum ada data kelas. Isi dahulu kolom Kelas pada menu Data Siswa.</p>') +
       '</label>' +
-      '<label class="field"><span>Pemetaan Tugas (Ekstrakurikuler \u00D7 Rombel)</span>' + pairMatrixHtml(pasanganSet) +
-      '<p class="muted small">Centang sel untuk menetapkan <b>ekstrakurikuler tertentu pada rombel tertentu</b> saja ' +
-      '(contoh: ASWAJA untuk 7A). Bila ada sel dicentang, guru hanya dapat menilai ekstra tersebut pada rombel ' +
-      'yang dicentang. Bila tidak ada sel dicentang, guru dapat menilai semua kombinasi Ekstra &amp; Kelas di atas.</p></label>' +
+      '<label class="field"><span>Pemetaan Tugas (Muatan Lokal \u00D7 Rombel)</span>' + pairMatrixHtml(pasanganSet) +
+      '<p class="muted small">Centang sel untuk menetapkan <b>muatan lokal tertentu pada rombel tertentu</b> saja ' +
+      '(contoh: ASWAJA untuk 7A). Bila ada sel dicentang, guru hanya dapat menilai mulok tersebut pada rombel ' +
+      'yang dicentang. Bila tidak ada sel dicentang, guru dapat menilai semua kombinasi Muatan Lokal &amp; Kelas di atas.</p></label>' +
       '<label class="checkline"><input type="checkbox" id="mAktif"' + (u.aktif ? ' checked' : '') + '> Akun aktif</label>' +
       '<div class="modal-actions"><button class="btn" id="mCancel">Batal</button>' +
       '<button class="btn primary" id="mSave">Simpan</button></div>');
 
     $('mCancel').addEventListener('click', closeModal);
 
-    // Mencentang sel pemetaan otomatis mencentang Ekstra & Kelas terkait.
+    // Mencentang sel pemetaan otomatis mencentang Mulok & Kelas terkait.
     document.querySelectorAll('.mPair').forEach(function (c) {
       c.addEventListener('change', function () {
         if (!c.checked) return;
@@ -958,10 +964,10 @@
   PAGES.anggota = {
     render: function () {
       if (!state.ekstra.length) {
-        return '<div class="panel"><div class="empty">Belum ada data ekstrakurikuler.</div></div>';
+        return '<div class="panel"><div class="empty">Belum ada data muatan lokal.</div></div>';
       }
       return '<div class="panel">' +
-        '<div class="panel-head"><h2>Anggota Ekstrakurikuler</h2>' +
+        '<div class="panel-head"><h2>Anggota Muatan Lokal</h2>' +
         '<div class="toolbar">' +
         '<button class="btn" id="btnMassal">Daftarkan Massal per Rombel</button>' +
         '<button class="btn ok" id="btnSaveAnggota">Simpan Keanggotaan</button>' +
@@ -984,7 +990,7 @@
     }
   };
 
-  /** Mendaftarkan seluruh siswa aktif satu rombel ke beberapa ekstrakurikuler sekaligus. */
+  /** Mendaftarkan seluruh siswa aktif satu rombel ke beberapa muatan lokal sekaligus. */
   function formMassalAnggota() {
     if (!state.kelas.length) {
       toast('Belum ada data kelas. Isi dahulu kolom Kelas pada menu Data Siswa.', 'err');
@@ -993,12 +999,12 @@
 
     openModal('<h3>Daftarkan Massal per Rombel</h3>' +
       '<p class="muted small">Seluruh siswa <b>aktif</b> pada kelas yang dipilih akan didaftarkan ke ' +
-      'ekstrakurikuler tercentang. Keanggotaan yang sudah ada tidak diduplikasi.</p>' +
+      'muatan lokal tercentang. Keanggotaan yang sudah ada tidak diduplikasi.</p>' +
       '<label class="field"><span>Kelas / Rombel</span><select id="mBulkKelas">' +
       state.kelas.map(function (k) {
         return '<option value="' + esc(k) + '">' + esc(k) + '</option>';
       }).join('') + '</select></label>' +
-      '<label class="field"><span>Ekstrakurikuler</span>' +
+      '<label class="field"><span>Muatan Lokal</span>' +
       state.ekstra.map(function (e) {
         return '<label class="checkline"><input type="checkbox" class="mBulkEkstra" value="' + esc(e.kode) + '" checked> ' +
           esc(e.kode + ' - ' + e.nama) + '</label>';
@@ -1012,7 +1018,7 @@
     $('mSave').addEventListener('click', function () {
       var kodeList = [];
       document.querySelectorAll('.mBulkEkstra:checked').forEach(function (c) { kodeList.push(c.value); });
-      if (!kodeList.length) { toast('Pilih minimal satu ekstrakurikuler.', 'err'); return; }
+      if (!kodeList.length) { toast('Pilih minimal satu muatan lokal.', 'err'); return; }
 
       loading($('mSave'), true, 'Memproses...');
       api('daftarMassal', {
@@ -1021,7 +1027,7 @@
         tahun_ajaran: $('mBulkTahun').value.trim() || CFG.TAHUN_AJARAN
       }).then(function (r) {
         closeModal();
-        toast(r.ditambah + ' keanggotaan ditambahkan (' + r.siswa + ' siswa \u00D7 ' + r.ekstra + ' ekstra).', 'ok');
+        toast(r.ditambah + ' keanggotaan ditambahkan (' + r.siswa + ' siswa \u00D7 ' + r.ekstra + ' mulok).', 'ok');
         loadAnggota();
       }).catch(function (err) { toast(err.message, 'err'); loading($('mSave'), false); });
     });
@@ -1098,7 +1104,7 @@
     { key: 'nip_kepala_sekolah', label: 'NIP Kepala Sekolah' },
     { key: 'tahun_ajaran', label: 'Tahun Ajaran Aktif', hint: 'cth: 2025/2026' },
     { key: 'semester', label: 'Semester Aktif', hint: 'Ganjil / Genap' },
-    { key: 'tanggal_raport', label: 'Tanggal Raport', hint: 'kosongkan untuk tanggal hari ini' }
+    { key: 'tanggal_raport', label: 'Tanggal Rapor', hint: 'kosongkan untuk tanggal hari ini' }
   ];
 
   PAGES.pengaturan = {

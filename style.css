@@ -233,7 +233,10 @@ table.data textarea.desc { min-height: 38px; min-width: 220px; }
 /* ---------------- Print area ---------------- */
 .print-area { display: none; }
 
-.raport { color: #000; font-family: "Times New Roman", Georgia, serif; font-size: 12pt; }
+.raport {
+  color: #000; font-family: "Times New Roman", Georgia, serif; font-size: 12pt;
+  display: flex; flex-direction: column; min-height: 262mm;
+}
 .raport .rp-head { text-align: center; border-bottom: 3px double #000; padding-bottom: 8px; margin-bottom: 14px; }
 .raport .rp-head .rp-school { font-size: 15pt; font-weight: bold; text-transform: uppercase; letter-spacing: .5px; }
 .raport .rp-head .rp-addr { font-size: 10pt; }
@@ -250,6 +253,10 @@ table.data textarea.desc { min-height: 38px; min-width: 220px; }
 .raport .rp-foot .space { height: 62px; }
 .raport .rp-note { margin-top: 14px; font-size: 10pt; }
 .raport .rp-catatan { border: 1px solid #000; padding: 8px; min-height: 46px; }
+.raport .rp-pagefoot {
+  display: flex; justify-content: space-between; gap: 12px;
+  margin-top: auto; padding-top: 6px; border-top: 1px solid #000; font-size: 9pt;
+}
 
 /* ---------------- Responsive ---------------- */
 @media (max-width: 820px) {

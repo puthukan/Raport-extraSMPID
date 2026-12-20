@@ -1,11 +1,11 @@
 /**
  * =========================================================================
- *  RAPORT EKSTRAKURIKULER - Backend Google Apps Script
+ *  RAPOR MUATAN LOKAL SEKOLAH - Backend Google Apps Script
  *  Database: Google Spreadsheet (script ini di-ikat / bound ke spreadsheet)
  * =========================================================================
  *
  *  LANGKAH PEMASANGAN
- *  1. Buat Google Spreadsheet baru, beri nama mis. "DB Raport Ekstrakurikuler".
+ *  1. Buat Google Spreadsheet baru, beri nama mis. "DB Rapor Muatan Lokal".
  *  2. Menu: Ekstensi > Apps Script. Hapus isi Code.gs, tempel file ini.
  *  3. Simpan, lalu jalankan fungsi `setup` sekali (pilih di dropdown lalu Run).
  *     Izinkan akses saat diminta. Ini akan membuat sheet + akun admin awal.
@@ -54,7 +54,7 @@ var SETTING_DEFAULTS = {
 
 /* ------------------------------ Entrypoint ------------------------------ */
 function doGet(e) {
-  return jsonOut_({ ok: true, data: { message: 'Raport Ekstrakurikuler API aktif.' } });
+  return jsonOut_({ ok: true, data: { message: 'Rapor Muatan Lokal Sekolah API aktif.' } });
 }
 
 function doPost(e) {
@@ -197,9 +197,9 @@ function allowedPasangan_(user) {
 }
 
 /**
- * Pembatasan TEPAT per pasangan ekstrakurikuler–rombel.
+ * Pembatasan TEPAT per pasangan muatan lokal–rombel.
  * Bila guru memiliki pemetaan pasangan (mis. "ASWAJA:7A"), ia hanya boleh mengakses
- * ekstrakurikuler tersebut pada rombel tersebut. Bila tidak ada pemetaan, aturan lama
+ * muatan lokal tersebut pada rombel tersebut. Bila tidak ada pemetaan, aturan lama
  * (ekstra & kelas terpisah) tetap berlaku agar data lama tetap kompatibel.
  */
 function bolehPasangan_(user, kode, kelas) {
@@ -212,7 +212,7 @@ function bolehPasangan_(user, kode, kelas) {
   return pairs.indexOf(k + ':' + c) >= 0;
 }
 
-/** Mengambil kode ekstrakurikuler unik dari daftar pasangan. */
+/** Mengambil kode muatan lokal unik dari daftar pasangan. */
 function kodeDariPasangan_(pairs) {
   var out = [];
   pairs.forEach(function (p) {
@@ -272,7 +272,7 @@ function listEkstra_(user, p) {
   var onlyActive = !(p && p.semua === true);
 
   // Pembina diambil dari sheet Users (satu guru bisa membina beberapa ekstra & beberapa rombel),
-  // sehingga satu ekstrakurikuler dapat memiliki lebih dari satu pembina.
+  // sehingga satu muatan lokal dapat memiliki lebih dari satu pembina.
   var pembinaByKode = {};
   readTable_(SHEET.USERS).forEach(function (u) {
     var username = String(u.username).trim().toLowerCase();
@@ -423,7 +423,7 @@ function saveNilai_(user, p) {
       if (!nis || !kode || !tahun || !semester) return;
       if (!nisValid[nis]) throw new Error('NIS ' + nis + ' tidak terdaftar pada data siswa.');
       if (!bolehPasangan_(user, kode, kelasSiswa[nis])) {
-        throw new Error('Anda tidak berhak menilai ekstrakurikuler ' + kode + ' pada kelas ' + (kelasSiswa[nis] || '-') + '.');
+        throw new Error('Anda tidak berhak menilai muatan lokal ' + kode + ' pada kelas ' + (kelasSiswa[nis] || '-') + '.');
       }
       if (predikat && PREDIKAT_VALID.indexOf(predikat) < 0) throw new Error('Predikat tidak valid: ' + predikat + '.');
 
@@ -461,15 +461,15 @@ function saveAnggota_(user, p) {
   var tahun = String(p.tahun_ajaran || '').trim();
   var nisList = (p.nis_list || []).map(function (n) { return String(n).trim(); }).filter(String);
 
-  if (!kode || !tahun) return fail_('Ekstrakurikuler dan tahun ajaran wajib diisi.', 'VALID');
-  if (!bolehAkses_(user, kode)) return fail_('Anda tidak berhak mengubah anggota ekstrakurikuler ini.', 'FORBIDDEN');
+  if (!kode || !tahun) return fail_('Muatan lokal dan tahun ajaran wajib diisi.', 'VALID');
+  if (!bolehAkses_(user, kode)) return fail_('Anda tidak berhak mengubah anggota muatan lokal ini.', 'FORBIDDEN');
 
   var kelasSiswa = mapKelasSiswa_();
 
-  // Guru hanya boleh mengelola siswa pada rombel yang diampu untuk ekstrakurikuler ini.
+  // Guru hanya boleh mengelola siswa pada rombel yang diampu untuk muatan lokal ini.
   for (var j = 0; j < nisList.length; j++) {
     if (!bolehPasangan_(user, kode, kelasSiswa[nisList[j]])) {
-      return fail_('Siswa dengan NIS ' + nisList[j] + ' berada di luar rombel yang Anda ampu untuk ekstrakurikuler ' + kode + '.', 'FORBIDDEN');
+      return fail_('Siswa dengan NIS ' + nisList[j] + ' berada di luar rombel yang Anda ampu untuk muatan lokal ' + kode + '.', 'FORBIDDEN');
     }
   }
 
@@ -504,7 +504,7 @@ function saveAnggota_(user, p) {
 
 /**
  * Mendaftarkan seluruh siswa aktif pada satu rombel (kelas) ke beberapa
- * ekstrakurikuler sekaligus. Baris yang sudah ada dilewati (tidak diduplikasi).
+ * muatan lokal sekaligus. Baris yang sudah ada dilewati (tidak diduplikasi).
  */
 function daftarMassal_(user, p) {
   var kelas = String(p.kelas || '').trim();
@@ -512,11 +512,11 @@ function daftarMassal_(user, p) {
   var kodeList = (p.kode_list || []).map(function (k) { return String(k).trim().toUpperCase(); }).filter(String);
 
   if (!kelas || !tahun || !kodeList.length) {
-    return fail_('Kelas, tahun ajaran, dan minimal satu ekstrakurikuler wajib dipilih.', 'VALID');
+    return fail_('Kelas, tahun ajaran, dan minimal satu muatan lokal wajib dipilih.', 'VALID');
   }
   for (var i = 0; i < kodeList.length; i++) {
     if (!bolehPasangan_(user, kodeList[i], kelas)) {
-      return fail_('Anda tidak berhak mendaftarkan ekstrakurikuler ' + kodeList[i] + ' pada kelas ' + kelas + '.', 'FORBIDDEN');
+      return fail_('Anda tidak berhak mendaftarkan muatan lokal ' + kodeList[i] + ' pada kelas ' + kelas + '.', 'FORBIDDEN');
     }
   }
 
@@ -712,14 +712,14 @@ function deleteSiswa_(p) {
 function saveEkstra_(p) {
   var d = p.ekstra || {};
   var kode = String(d.kode || '').trim().toUpperCase();
-  if (!kode) return fail_('Kode ekstrakurikuler wajib diisi.', 'VALID');
+  if (!kode) return fail_('Kode muatan lokal wajib diisi.', 'VALID');
 
   var rows = readTable_(SHEET.EKSTRA);
   var target = null;
   rows.forEach(function (r) { if (String(r.kode).trim().toUpperCase() === kode) target = r; });
 
   if (p.baru && target) return fail_('Kode "' + kode + '" sudah dipakai.', 'DUPLICATE');
-  if (!p.baru && !target) return fail_('Ekstrakurikuler tidak ditemukan.', 'NOTFOUND');
+  if (!p.baru && !target) return fail_('Muatan lokal tidak ditemukan.', 'NOTFOUND');
 
   var payload = {
     nama: String(d.nama || '').trim(),
@@ -738,7 +738,7 @@ function deleteEkstra_(p) {
   var rows = readTable_(SHEET.EKSTRA);
   var target = null;
   rows.forEach(function (r) { if (String(r.kode).trim().toUpperCase() === kode) target = r; });
-  if (!target) return fail_('Ekstrakurikuler tidak ditemukan.', 'NOTFOUND');
+  if (!target) return fail_('Muatan lokal tidak ditemukan.', 'NOTFOUND');
 
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -928,7 +928,7 @@ function setup() {
     });
   }
 
-  /* Contoh ekstrakurikuler */
+  /* Contoh muatan lokal */
   if (readTable_(SHEET.EKSTRA).length === 0) {
     [
       { kode: 'PRAMUKA', nama: 'Pramuka' },
@@ -939,5 +939,5 @@ function setup() {
     });
   }
 
-  SpreadsheetApp.getActive().toast('Setup selesai. Akun awal: admin / admin123', 'Raport Ekstrakurikuler', 8);
+  SpreadsheetApp.getActive().toast('Setup selesai. Akun awal: admin / admin123', 'Rapor Muatan Lokal Sekolah', 8);
 }

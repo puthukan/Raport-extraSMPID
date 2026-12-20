@@ -3,7 +3,7 @@
 Panduan ini ditulis untuk yang **belum pernah** memakai GitHub maupun Google Apps Script.
 Ikuti urutannya, jangan dilompati. Perkiraan waktu ± 30–45 menit.
 
-Hasil akhir: aplikasi raport ekstrakurikuler bisa dibuka lewat internet (link `https://...github.io/...`), datanya tersimpan di Google Spreadsheet.
+Hasil akhir: aplikasi rapor muatan lokal bisa dibuka lewat internet (link `https://...github.io/...`), datanya tersimpan di Google Spreadsheet.
 
 ---
 
@@ -36,7 +36,7 @@ Total ada **7 langkah besar**. Kerjakan berurutan.
 
 1. Buka browser, ketik di address bar: `sheets.new` lalu tekan Enter. (Pastikan sudah login akun Google.)
 2. Spreadsheet baru akan terbuka. Klik tulisan **"Untitled spreadsheet"** di kiri atas.
-3. Beri nama: **DB Raport Ekstrakurikuler** lalu Enter.
+3. Beri nama: **DB Rapor Muatan Lokal** lalu Enter.
 4. Selesai. **Jangan tutup tab ini.** Kita lanjut ke langkah berikutnya.
 
 > Catatan: Anda **tidak perlu** membuat sheet/kolom manual. Semua dibuat otomatis pada Langkah 3.
@@ -61,7 +61,7 @@ Total ada **7 langkah besar**. Kerjakan berurutan.
 
 ## Langkah 3 — Menjalankan `setup()` (sekali saja)
 
-Fungsi `setup` akan membuat semua sheet (Users, Siswa, Ekstrakurikuler, Anggota, Nilai, Settings), akun admin awal, dan 3 contoh ekstrakurikuler.
+Fungsi `setup` akan membuat semua sheet (Users, Siswa, Ekstrakurikuler, Anggota, Nilai, Settings), akun admin awal, dan 3 contoh muatan lokal.
 
 > Jika Anda **sudah pernah** menjalankan `setup` dan baru memperbarui `Code.gs`,
 > jalankan `setup` **sekali lagi**. Aman — fungsi ini menambahkan kolom baru yang
@@ -86,7 +86,7 @@ Fungsi `setup` akan membuat semua sheet (Users, Siswa, Ekstrakurikuler, Anggota,
 1. Di jendela Apps Script, klik tombol biru **Deploy** (kanan atas) → **New deployment**.
 2. Klik ikon **gerigi ⚙** di sebelah tulisan "Select type" → pilih **Web app**.
 3. Isi kolom:
-   - **Description**: `Raport Ekstra v1` (bebas)
+   - **Description**: `Rapor Mulok v1` (bebas)
    - **Execute as**: **Me (email Anda)**
    - **Who has access**: **Anyone**
 4. Klik **Deploy**.
@@ -171,7 +171,7 @@ Bagian ini ada 2 pilihan. Pilih **Cara A** kalau Anda tidak suka mengetik perint
    ```
    Ganti `<username-GitHub-anda>` dengan username Anda.
 
-Jika muncul halaman **login "Raport Ekstrakurikuler"** berarti website sudah jadi. 🎉
+Jika muncul halaman **login "Rapor Muatan Lokal Sekolah"** berarti website sudah jadi. 🎉
 
 ---
 
@@ -180,15 +180,15 @@ Jika muncul halaman **login "Raport Ekstrakurikuler"** berarti website sudah jad
 ## Sesuaikan dengan struktur sekolah Anda
 
 Contoh di sekolah: SMP dengan setiap kelas punya **3 rombel** (mis. `7A`, `7B`, `7C`),
-setiap rombel diampu **1 guru**, dan setiap rombel mengikuti **4 ekstrakurikuler**:
+setiap rombel diampu **1 guru**, dan setiap rombel mengikuti **4 muatan lokal**:
 **Aswaja, Fiqih, Tajwid, BTQ**.
 
 | Kebutuhan | Dilakukan di menu |
 |---|---|
 | Menandai rombel siswa | **Data Siswa** → kolom **Kelas** diisi `7A`/`7B`/`7C` (bisa lewat **Import Massal**) |
-| Membuat 4 ekstrakurikuler | **Ekstrakurikuler** → **+ Tambah Ekstra** (kode: `ASWAJA`, `FIQIH`, `TAJWID`, `BTQ`) |
-| Mengikat guru ke 1 rombel | **Guru Pembina** → centang **Kelas / Rombel yang Diampu** + ekstra yang dibina |
-| Mendaftarkan seisi rombel ke 4 ekstra sekaligus | **Anggota Ekstra** → **Daftarkan Massal per Rombel** |
+| Membuat 4 muatan lokal | **Muatan Lokal** → **+ Tambah** (kode: `ASWAJA`, `FIQIH`, `TAJWID`, `BTQ`) |
+| Mengikat guru ke 1 rombel | **Guru Pembina** → centang **Kelas / Rombel yang Diampu** + mulok yang dibina |
+| Mendaftarkan seisi rombel ke 4 mulok sekaligus | **Anggota Mulok** → **Daftarkan Massal per Rombel** |
 
 > Guru hanya bisa melihat & menilai siswa pada rombel yang diampu. Admin bisa semua.
 > Bila akun guru menampilkan "Akun Anda belum diberi Kelas / Rombel", atur di menu **Guru Pembina**.
@@ -203,10 +203,10 @@ setiap rombel diampu **1 guru**, dan setiap rombel mengikuti **4 ekstrakurikuler
 1. **Ganti password admin**: menu **Guru Pembina** → pada baris `admin` klik **Edit** → isi password baru → **Simpan**.
 2. **Isi data sekolah**: menu **Pengaturan** → isi nama sekolah, alamat, kepala sekolah, NIP, tahun ajaran, semester → **Simpan Pengaturan**.
 3. **Tambahkan Siswa**: menu **Data Siswa** → **+ Tambah Siswa** (satu per satu) **atau** **Import Massal** (tempel dari Excel dengan urutan: `NIS, NISN, Nama, Kelas, L/P`). Isi kolom **Kelas** dengan **rombel**, mis. `7A`, `7B`, `7C`.
-4. **Buat ekstrakurikuler**: menu **Ekstrakurikuler** → **+ Tambah Ekstra** — mis. `ASWAJA`, `FIQIH`, `TAJWID`, `BTQ`.
-5. **Buat akun guru pembina**: menu **Guru Pembina** → **+ Tambah Akun** → isi username, password, nama, centang **Kelas / Rombel yang Diampu** (mis. `7A`) dan centang ekstra yang dibina.
-6. **Daftarkan anggota**: menu **Anggota Ekstra** → klik **Daftarkan Massal per Rombel** → pilih rombel (mis. `7A`) → centang 4 ekstra → **Daftarkan** (seluruh siswa rombel langsung terdaftar). Untuk penyesuaian satu-satu, pakai centang manual lalu **Simpan Keanggotaan**.
-7. **Input nilai**: menu **Input Nilai** → pilih ekstrakurikuler, kelas, semester, tahun ajaran → **Muat Data** → isi Predikat & Deskripsi → **Simpan Semua**.
+4. **Buat muatan lokal**: menu **Muatan Lokal** → **+ Tambah** — mis. `ASWAJA`, `FIQIH`, `TAJWID`, `BTQ`.
+5. **Buat akun guru pembina**: menu **Guru Pembina** → **+ Tambah Akun** → isi username, password, nama, centang **Kelas / Rombel yang Diampu** (mis. `7A`) dan centang mulok yang dibina.
+6. **Daftarkan anggota**: menu **Anggota Mulok** → klik **Daftarkan Massal per Rombel** → pilih rombel (mis. `7A`) → centang 4 mulok → **Daftarkan** (seluruh siswa rombel langsung terdaftar). Untuk penyesuaian satu-satu, pakai centang manual lalu **Simpan Keanggotaan**.
+7. **Input nilai**: menu **Input Nilai** → pilih muatan lokal, kelas, semester, tahun ajaran → **Muat Data** → isi Predikat & Deskripsi → **Simpan Semua**.
 8. **Cetak raport**: pada daftar nilai klik **Cetak** (per siswa) atau **Cetak Semua** → akan terbuka jendela print (pilih printer atau "Save as PDF").
 
 > Saran: saat pertama kali, pakai 1 siswa uji coba dulu sampai Anda paham alurnya.
@@ -233,7 +233,7 @@ setiap rombel diampu **1 guru**, dan setiap rombel mengikuti **4 ekstrakurikuler
 | Tab **Actions** merah / gagal | Pastikan **Settings → Pages → Source** sudah diset **GitHub Actions**. |
 | Perubahan `Code.gs` tidak berefek | **Deploy → Manage deployments → pensil → Version: New version → Deploy**. |
 | Lupa password admin | Buka Spreadsheet → sheet **Users**, lihat/cari kolom `password`. |
-| Data nilai raport tidak muncul saat cetak | Pastikan siswa sudah didaftarkan di menu **Anggota Ekstra** dan sudah ada **Predikat**-nya. |
+| Data nilai raport tidak muncul saat cetak | Pastikan siswa sudah didaftarkan di menu **Anggota Mulok** dan sudah ada **Predikat**-nya. |
 | Guru menilai tapi muncul "belum diberi Kelas / Rombel" | Buka **Guru Pembina** → Edit akun guru → centang **Kelas / Rombel yang Diampu** → Simpan. |
 | Kolom **kelas** belum muncul di sheet Users | Jalankan fungsi `setup` sekali lagi di Apps Script (aman, tidak menghapus data). |
 | Guru melihat siswa di luar rombelnya | Pastikan kolom **Kelas** tiap siswa sudah sesuai rombel, dan **Kelas / Rombel** guru sudah benar. |

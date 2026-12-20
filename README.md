@@ -1,6 +1,6 @@
-# Raport Ekstrakurikuler
+# Rapor Muatan Lokal Sekolah
 
-Aplikasi web untuk mengelola **nilai raport ekstrakurikuler** di sekolah.
+Aplikasi web untuk mengelola **nilai rapor muatan lokal** di sekolah.
 
 - **Tampilan web (frontend):** HTML + CSS + JavaScript murni, tanpa build tool. Dihosting gratis lewat **GitHub Pages**.
 - **Database:** **Google Spreadsheet** (tanpa server database sendiri).
@@ -18,13 +18,13 @@ Google Apps Script Web App  ──►  Google Spreadsheet (sheet: Users, Siswa, 
 ## Fitur
 
 - Login multi-user dengan peran **Administrator** dan **Guru Pembina**.
-- **Input Nilai**: pilih ekstrakurikuler, kelas, semester, tahun ajaran → isi predikat (A/B/C/D) + deskripsi capaian.
+- **Input Nilai**: pilih muatan lokal, kelas, semester, tahun ajaran → isi predikat (A/B/C/D) + deskripsi capaian.
 - **Data Siswa**: tambah/edit/hapus + **import massal** dari Excel (copy-paste).
-- **Ekstrakurikuler**: kelola daftar ekstra + guru pembina.
-- **Anggota Ekstra**: daftarkan siswa ke ekstrakurikuler per tahun ajaran.
-- **Akun Guru & Administrator**: kelola user dan hak akses ekstra yang dibina.
+- **Muatan Lokal**: kelola daftar mulok + guru pembina.
+- **Anggota Mulok**: daftarkan siswa ke muatan lokal per tahun ajaran.
+- **Akun Guru & Administrator**: kelola user dan hak akses mulok yang dibina.
 - **Pengaturan Sekolah**: nama sekolah, alamat, kepala sekolah, tahun ajaran, semester, dsb.
-- **Cetak Raport**: cetak per siswa atau sekaligus semua siswa (layout raport, siap print A4).
+- **Cetak Rapor**: cetak per siswa atau sekaligus semua siswa (layout rapor, siap print A4).
 - **Export CSV** daftar nilai.
 
 ---
@@ -52,7 +52,7 @@ Google Apps Script Web App  ──►  Google Spreadsheet (sheet: Users, Siswa, 
 
 ### 1. Siapkan Database (Google Spreadsheet)
 
-1. Buat Google Spreadsheet baru, beri nama mis. `DB Raport Ekstrakurikuler`.
+1. Buat Google Spreadsheet baru, beri nama mis. `DB Rapor Muatan Lokal`.
 2. Sheet dan header akan dibuat **otomatis** pada langkah berikutnya (fungsi `setup`).
 
 ### 2. Pasang Backend (Google Apps Script)
@@ -61,7 +61,7 @@ Google Apps Script Web App  ──►  Google Spreadsheet (sheet: Users, Siswa, 
 2. Hapus isi `Code.gs` bawaan, lalu **tempel seluruh isi** [apps-script/Code.gs](apps-script/Code.gs).
 3. Ganti isi `appsscript.json` bila perlu (aktifkan **Project Settings → tampilkan manifes**), sesuaikan dengan [apps-script/appsscript.json](apps-script/appsscript.json).
 4. Simpan, lalu pilih fungsi **`setup`** di dropdown dan klik **Run** (izinkan akses saat diminta).
-   Sheet + akun admin awal + data contoh ekstrakurikuler akan dibuat.
+   Sheet + akun admin awal + data contoh muatan lokal akan dibuat.
 5. **Deploy → New deployment → Type: Web app**
    - *Execute as*: **Me**
    - *Who has access*: **Anyone**
@@ -111,7 +111,7 @@ Proyek ini menggunakan branch utama `main`.
 ```bash
 git init
 git add .
-git commit -m "Initial commit: Raport Ekstrakurikuler"
+git commit -m "Initial commit: Rapor Muatan Lokal Sekolah"
 
 # Buat repo baru di github.com, lalu:
 git branch -M main
