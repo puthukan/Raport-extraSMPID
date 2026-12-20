@@ -750,12 +750,35 @@
     }
   };
 
+  /** Tabel centang pemetaan tugas: baris = ekstrakurikuler, kolom = kelas/rombel. */
+  function pairMatrixHtml(pairsSet) {
+    if (!state.ekstra.length || !state.kelas.length) {
+      return '<p class="muted small">Lengkapi data <b>Ekstrakurikuler</b> dan <b>Kelas</b> ' +
+        '(isi kolom Kelas pada menu Data Siswa) terlebih dahulu untuk mengatur pemetaan tugas.</p>';
+    }
+    var head = '<tr><th>Ekstrakurikuler</th>' + state.kelas.map(function (k) {
+      return '<th style="text-align:center">' + esc(k) + '</th>';
+    }).join('') + '</tr>';
+
+    var body = state.ekstra.map(function (e) {
+      var cells = state.kelas.map(function (k) {
+        var key = e.kode + ':' + k;
+        return '<td style="text-align:center"><input type="checkbox" class="mPair" value="' + esc(key) + '"' +
+          (pairsSet.indexOf(key.toUpperCase()) >= 0 ? ' checked' : '') + '></td>';
+      }).join('');
+      return '<tr><td><b>' + esc(e.kode) + '</b></td>' + cells + '</tr>';
+    }).join('');
+
+    return '<div class="table-wrap" style="max-height:220px;overflow:auto">' +
+      '<table class="data"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+  }
+
   function loadUsers() {
     api('listUsers').then(function (data) {
       if (!data.length) { $('tblWrap').innerHTML = '<div class="empty">Belum ada akun.</div>'; return; }
 
       var html = '<table class="data"><thead><tr><th class="num">No</th><th>Username</th><th>Nama</th>' +
-        '<th>Peran</th><th>Ekstra yang Dibina</th><th>Kelas / Rombel</th><th>Status</th><th class="act">Aksi</th></tr></thead><tbody>';
+        '<th>Peran</th><th>Ekstra yang Dibina</th><th>Kelas / Rombel</th><th>Pemetaan Tugas</th><th>Status</th><th class="act">Aksi</th></tr></thead><tbody>';
       data.forEach(function (u, i) {
         html += '<tr><td class="num">' + (i + 1) + '</td><td><b>' + esc(u.username) + '</b></td>' +
           '<td>' + esc(u.nama) + '</td>' +
@@ -763,6 +786,7 @@
           (u.role === 'admin' ? 'Administrator' : 'Guru Pembina') + '</span></td>' +
           '<td>' + esc(u.ekstra || '-') + '</td>' +
           '<td>' + esc(u.kelas || (u.role === 'admin' ? 'semua kelas' : '-')) + '</td>' +
+          '<td>' + esc(u.pasangan || '-') + '</td>' +
           '<td><span class="badge ' + (u.aktif ? 'on' : 'off') + '">' + (u.aktif ? 'Aktif' : 'Nonaktif') + '</span></td>' +
           '<td class="act"><button class="btn small" data-edit="' + esc(u.username) + '">Edit</button> ' +
           '<button class="btn small danger" data-del="' + esc(u.username) + '">Hapus</button></td></tr>';
@@ -789,6 +813,9 @@
     var cekKelas = state.kelas.slice();
     var dipilihKelas = String(u.kelas || '').split(',').map(function (x) { return x.trim().toUpperCase(); })
       .filter(function (k) { return cekKelas.indexOf(k) >= 0; });
+
+    var pasanganSet = String(u.pasangan || '').split(',').map(function (x) { return x.trim().toUpperCase(); })
+      .filter(function (x) { return x.indexOf(':') > 0; });
 
     openModal('<h3>' + (isNew ? 'Tambah Akun' : 'Edit Akun') + '</h3>' +
       '<label class="field"><span>Username</span><input type="text" id="mUser" value="' + esc(u.username) + '"' +
@@ -817,16 +844,33 @@
           'Kosongkan untuk akun Administrator (akses semua kelas).</p>'
         : '<p class="muted small">Belum ada data kelas. Isi dahulu kolom Kelas pada menu Data Siswa.</p>') +
       '</label>' +
+      '<label class="field"><span>Pemetaan Tugas (Ekstrakurikuler \u00D7 Rombel)</span>' + pairMatrixHtml(pasanganSet) +
+      '<p class="muted small">Centang sel untuk menetapkan <b>ekstrakurikuler tertentu pada rombel tertentu</b> saja ' +
+      '(contoh: ASWAJA untuk 7A). Bila ada sel dicentang, guru hanya dapat menilai ekstra tersebut pada rombel ' +
+      'yang dicentang. Bila tidak ada sel dicentang, guru dapat menilai semua kombinasi Ekstra &amp; Kelas di atas.</p></label>' +
       '<label class="checkline"><input type="checkbox" id="mAktif"' + (u.aktif ? ' checked' : '') + '> Akun aktif</label>' +
       '<div class="modal-actions"><button class="btn" id="mCancel">Batal</button>' +
       '<button class="btn primary" id="mSave">Simpan</button></div>');
 
     $('mCancel').addEventListener('click', closeModal);
+
+    // Mencentang sel pemetaan otomatis mencentang Ekstra & Kelas terkait.
+    document.querySelectorAll('.mPair').forEach(function (c) {
+      c.addEventListener('change', function () {
+        if (!c.checked) return;
+        var parts = c.value.split(':');
+        document.querySelectorAll('.mEkstra').forEach(function (b) { if (b.value === parts[0]) b.checked = true; });
+        document.querySelectorAll('.mKelas').forEach(function (b) { if (b.value === parts[1]) b.checked = true; });
+      });
+    });
+
     $('mSave').addEventListener('click', function () {
       var ekstra = [];
       document.querySelectorAll('.mEkstra:checked').forEach(function (c) { ekstra.push(c.value); });
       var kelas = [];
       document.querySelectorAll('.mKelas:checked').forEach(function (c) { kelas.push(c.value); });
+      var pasangan = [];
+      document.querySelectorAll('.mPair:checked').forEach(function (c) { pasangan.push(c.value); });
 
       var data = {
         username: $('mUser').value.trim().toLowerCase(),
@@ -835,6 +879,7 @@
         role: $('mRole').value,
         ekstra: ekstra.join(','),
         kelas: kelas.join(','),
+        pasangan: pasangan.join(','),
         aktif: $('mAktif').checked
       };
       if (!data.username || !data.nama) { toast('Username dan Nama wajib diisi.', 'err'); return; }

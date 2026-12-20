@@ -30,7 +30,7 @@ var SHEET = {
 };
 
 var HEADERS = {
-  Users: ['username', 'password', 'nama', 'role', 'ekstra', 'aktif', 'kelas'],
+  Users: ['username', 'password', 'nama', 'role', 'ekstra', 'aktif', 'kelas', 'pasangan'],
   Ekstrakurikuler: ['kode', 'nama', 'pembina_username', 'deskripsi', 'aktif'],
   Siswa: ['nis', 'nisn', 'nama', 'kelas', 'jenis_kelamin', 'aktif'],
   Anggota: ['id', 'nis', 'kode_ekstra', 'tahun_ajaran'],
@@ -138,7 +138,8 @@ function login_(p) {
     nama: String(found.nama),
     role: String(found.role || 'pembina').trim().toLowerCase(),
     ekstra: normalizeKode_(found.ekstra),
-    kelas: normalizeKode_(found.kelas)
+    kelas: normalizeKode_(found.kelas),
+    pasangan: normalizePasangan_(found.pasangan).join(',')
   };
 
   var token = Utilities.getUuid();
@@ -186,6 +187,49 @@ function bolehKelas_(user, kelas) {
   var k = String(kelas == null ? '' : kelas).trim().toUpperCase();
   if (!k) return false;
   return allowed.indexOf(k) >= 0;
+}
+
+/** Daftar pasangan "KODE:KELAS" yang diampu guru. null = tidak memakai pemetaan pasangan. */
+function allowedPasangan_(user) {
+  if (user.role === 'admin') return null;
+  var pairs = normalizePasangan_(user.pasangan);
+  return pairs.length ? pairs : null;
+}
+
+/**
+ * Pembatasan TEPAT per pasangan ekstrakurikuler–rombel.
+ * Bila guru memiliki pemetaan pasangan (mis. "ASWAJA:7A"), ia hanya boleh mengakses
+ * ekstrakurikuler tersebut pada rombel tersebut. Bila tidak ada pemetaan, aturan lama
+ * (ekstra & kelas terpisah) tetap berlaku agar data lama tetap kompatibel.
+ */
+function bolehPasangan_(user, kode, kelas) {
+  var pairs = allowedPasangan_(user);
+  if (pairs === null) return bolehAkses_(user, kode) && bolehKelas_(user, kelas);
+
+  var k = String(kode == null ? '' : kode).trim().toUpperCase();
+  var c = String(kelas == null ? '' : kelas).trim().toUpperCase();
+  if (!k || !c) return false;
+  return pairs.indexOf(k + ':' + c) >= 0;
+}
+
+/** Mengambil kode ekstrakurikuler unik dari daftar pasangan. */
+function kodeDariPasangan_(pairs) {
+  var out = [];
+  pairs.forEach(function (p) {
+    var k = p.substring(0, p.indexOf(':'));
+    if (k && out.indexOf(k) < 0) out.push(k);
+  });
+  return out;
+}
+
+/** Mengambil rombel unik dari daftar pasangan. */
+function kelasDariPasangan_(pairs) {
+  var out = [];
+  pairs.forEach(function (p) {
+    var c = p.substring(p.indexOf(':') + 1);
+    if (c && out.indexOf(c) < 0) out.push(c);
+  });
+  return out;
 }
 
 /* ------------------------------ Bootstrap -------------------------------- */
@@ -269,8 +313,7 @@ function listAnggota_(user, p) {
     var k = String(a.kode_ekstra).trim().toUpperCase();
     if (kode && k !== kode) return false;
     if (tahun && String(a.tahun_ajaran).trim() !== tahun) return false;
-    if (!bolehAkses_(user, k)) return false;
-    return bolehKelas_(user, kelasSiswa[String(a.nis).trim()]);
+    return bolehPasangan_(user, k, kelasSiswa[String(a.nis).trim()]);
   }).map(function (a) {
     return { nis: String(a.nis), kode_ekstra: String(a.kode_ekstra).trim().toUpperCase(), tahun_ajaran: String(a.tahun_ajaran) };
   });
@@ -292,8 +335,7 @@ function listNilai_(user, p) {
     if (kode && k !== kode) return false;
     if (tahun && String(n.tahun_ajaran).trim() !== tahun) return false;
     if (semester && String(n.semester).trim() !== semester) return false;
-    if (!bolehAkses_(user, k)) return false;
-    return bolehKelas_(user, kelasSiswa[String(n.nis).trim()]);
+    return bolehPasangan_(user, k, kelasSiswa[String(n.nis).trim()]);
   }).map(function (n) {
     var k = String(n.kode_ekstra).trim().toUpperCase();
     return {
@@ -380,8 +422,9 @@ function saveNilai_(user, p) {
 
       if (!nis || !kode || !tahun || !semester) return;
       if (!nisValid[nis]) throw new Error('NIS ' + nis + ' tidak terdaftar pada data siswa.');
-      if (!bolehKelas_(user, kelasSiswa[nis])) throw new Error('Anda tidak berhak menilai siswa kelas ' + (kelasSiswa[nis] || '-') + '.');
-      if (!bolehAkses_(user, kode)) throw new Error('Anda tidak berhak menilai ekstrakurikuler ' + kode + '.');
+      if (!bolehPasangan_(user, kode, kelasSiswa[nis])) {
+        throw new Error('Anda tidak berhak menilai ekstrakurikuler ' + kode + ' pada kelas ' + (kelasSiswa[nis] || '-') + '.');
+      }
       if (predikat && PREDIKAT_VALID.indexOf(predikat) < 0) throw new Error('Predikat tidak valid: ' + predikat + '.');
 
       var id = nis + '|' + kode + '|' + tahun + '|' + semester;
@@ -422,14 +465,11 @@ function saveAnggota_(user, p) {
   if (!bolehAkses_(user, kode)) return fail_('Anda tidak berhak mengubah anggota ekstrakurikuler ini.', 'FORBIDDEN');
 
   var kelasSiswa = mapKelasSiswa_();
-  var semuaKelas = allowedKelas_(user) === null;
 
-  // Guru hanya boleh mengelola siswa pada rombel yang diampu.
-  if (!semuaKelas) {
-    for (var j = 0; j < nisList.length; j++) {
-      if (!bolehKelas_(user, kelasSiswa[nisList[j]])) {
-        return fail_('Siswa dengan NIS ' + nisList[j] + ' berada di luar rombel yang Anda ampu.', 'FORBIDDEN');
-      }
+  // Guru hanya boleh mengelola siswa pada rombel yang diampu untuk ekstrakurikuler ini.
+  for (var j = 0; j < nisList.length; j++) {
+    if (!bolehPasangan_(user, kode, kelasSiswa[nisList[j]])) {
+      return fail_('Siswa dengan NIS ' + nisList[j] + ' berada di luar rombel yang Anda ampu untuk ekstrakurikuler ' + kode + '.', 'FORBIDDEN');
     }
   }
 
@@ -442,7 +482,7 @@ function saveAnggota_(user, p) {
       if (String(a.kode_ekstra).trim().toUpperCase() !== kode) return;
       if (String(a.tahun_ajaran).trim() !== tahun) return;
       // Guru hanya mengganti keanggotaan siswa rombelnya; rombel lain dibiarkan utuh.
-      if (!semuaKelas && !bolehKelas_(user, kelasSiswa[String(a.nis).trim()])) return;
+      if (!bolehPasangan_(user, kode, kelasSiswa[String(a.nis).trim()])) return;
       hapus.push(a.__row);
     });
     if (hapus.length) deleteRows_(SHEET.ANGGOTA, hapus);
@@ -474,9 +514,10 @@ function daftarMassal_(user, p) {
   if (!kelas || !tahun || !kodeList.length) {
     return fail_('Kelas, tahun ajaran, dan minimal satu ekstrakurikuler wajib dipilih.', 'VALID');
   }
-  if (!bolehKelas_(user, kelas)) return fail_('Anda tidak berhak mengubah data kelas ' + kelas + '.', 'FORBIDDEN');
   for (var i = 0; i < kodeList.length; i++) {
-    if (!bolehAkses_(user, kodeList[i])) return fail_('Anda tidak berhak mengubah ekstrakurikuler ' + kodeList[i] + '.', 'FORBIDDEN');
+    if (!bolehPasangan_(user, kodeList[i], kelas)) {
+      return fail_('Anda tidak berhak mendaftarkan ekstrakurikuler ' + kodeList[i] + ' pada kelas ' + kelas + '.', 'FORBIDDEN');
+    }
   }
 
   var lock = LockService.getScriptLock();
@@ -521,6 +562,7 @@ function listUsers_() {
       role: String(u.role || 'pembina').trim().toLowerCase(),
       ekstra: String(u.ekstra || ''),
       kelas: String(u.kelas || ''),
+      pasangan: String(u.pasangan || ''),
       aktif: isTrue_(u.aktif)
     };
   });
@@ -531,6 +573,15 @@ function saveUser_(user, p) {
   var username = String(d.username || '').trim().toLowerCase();
   var nama = String(d.nama || '').trim();
   if (!username || !nama) return fail_('Username dan nama wajib diisi.', 'VALID');
+
+  var pasangan = normalizePasangan_(d.pasangan);
+  var ekstra = normalizeKode_(d.ekstra);
+  var kelas = normalizeKode_(d.kelas);
+  // Bila pemetaan pasangan diisi, selaraskan kolom ekstra & kelas agar konsisten.
+  if (pasangan.length) {
+    ekstra = kodeDariPasangan_(pasangan).join(',');
+    kelas = kelasDariPasangan_(pasangan).join(',');
+  }
 
   var rows = readTable_(SHEET.USERS);
   var target = null;
@@ -543,8 +594,9 @@ function saveUser_(user, p) {
     var payload = {
       nama: nama,
       role: String(d.role || 'pembina').trim().toLowerCase(),
-      ekstra: normalizeKode_(d.ekstra),
-      kelas: normalizeKode_(d.kelas),
+      ekstra: ekstra,
+      kelas: kelas,
+      pasangan: pasangan.join(','),
       aktif: d.aktif === true
     };
     if (String(d.password || '').length) payload.password = String(d.password);
@@ -555,9 +607,10 @@ function saveUser_(user, p) {
       password: String(d.password || ''),
       nama: nama,
       role: String(d.role || 'pembina').trim().toLowerCase(),
-      ekstra: normalizeKode_(d.ekstra),
+      ekstra: ekstra,
       aktif: d.aktif === true,
-      kelas: normalizeKode_(d.kelas)
+      kelas: kelas,
+      pasangan: pasangan.join(',')
     });
   }
   return ok_(true);
@@ -828,6 +881,14 @@ function normalizeList_(v) {
 
 function normalizeKode_(v) {
   return normalizeList_(v).join(',');
+}
+
+/** Menormalkan daftar pasangan "KODE:KELAS" (dipisah koma) menjadi array huruf besar. */
+function normalizePasangan_(v) {
+  return String(v == null ? '' : v)
+    .split(',')
+    .map(function (x) { return x.trim().toUpperCase(); })
+    .filter(function (x) { return x.indexOf(':') > 0; });
 }
 
 /** Peta NIS -> kelas, dipakai untuk membatasi akses guru per rombel. */
