@@ -38,6 +38,9 @@ Google Apps Script Web App  ──►  Google Spreadsheet (sheet: Users, Siswa, 
 ├─ style.css               # Tampilan aplikasi & gaya cetak raport
 ├─ config.js               # KONFIGURASI: URL Web App Apps Script  ← WAJIB DIISI
 ├─ .nojekyll               # Agar GitHub Pages tidak memproses dengan Jekyll
+├─ .github/
+│  └─ workflows/
+│     └─ deploy-pages.yml  # Workflow auto-deploy ke GitHub Pages
 └─ apps-script/
    ├─ Code.gs              # Backend (tempel ke Apps Script)
    └─ appsscript.json      # Manifest Apps Script
@@ -79,13 +82,23 @@ window.APP_CONFIG = {
 
 ### 4. Publikasikan Tampilan Web (GitHub Pages)
 
+Proyek ini sudah dilengkapi workflow **GitHub Actions** ([deploy-pages.yml](.github/workflows/deploy-pages.yml)) yang akan **deploy otomatis setiap push ke branch `main`**. Pilih salah satu cara berikut:
+
+**Cara A — Otomatis lewat GitHub Actions (disarankan):**
+
 1. Buat repository baru di GitHub dan push proyek ini (lihat bagian **Git & GitHub** di bawah).
 2. Di repository: **Settings → Pages**.
-3. Bagian **Build and deployment**:
-   - *Source*: **Deploy from a branch**
-   - *Branch*: **main** dan folder **/ (root)**
-4. Klik **Save**. Dalam beberapa menit aplikasi dapat diakses di
-   `https://<username>.github.io/<nama-repo>/`.
+3. Bagian **Build and deployment** → *Source*: pilih **GitHub Actions**.
+4. Setiap `git push` ke `main` akan menjalankan workflow dan mempublikasikan situs otomatis. Pantau prosesnya di tab **Actions**.
+
+**Cara B — Langsung dari branch:**
+
+1. Buat repository baru di GitHub dan push proyek ini.
+2. Di repository: **Settings → Pages** → *Source*: **Deploy from a branch**.
+3. Pilih *Branch* **main** dan folder **/ (root)**, lalu **Save**.
+
+Setelah aktif (cara A atau B), aplikasi dapat diakses di
+`https://<username>.github.io/<nama-repo>/`.
 
 ---
 
@@ -137,4 +150,5 @@ git push
 | "Sesi berakhir. Silakan login ulang." | Token kedaluwarsa (6 jam) — login kembali. |
 | Perubahan `Code.gs` tidak berlaku | Harus **Deploy → Manage deployments → Edit → Version: New version**. |
 | Data tidak muncul | Pastikan fungsi `setup` sudah dijalankan dan sheet terisi. |
-| Halaman GitHub Pages 404 | Pastikan *Source* Pages diarahkan ke branch `main` folder `/ (root)`. |
+| Halaman GitHub Pages 404 | Pastikan *Source* Pages sudah benar: **GitHub Actions**, atau branch `main` folder `/ (root)`. |
+| Workflow Actions gagal: "Pages not enabled" | Aktifkan dulu Pages di **Settings → Pages** dengan *Source*: **GitHub Actions**. |

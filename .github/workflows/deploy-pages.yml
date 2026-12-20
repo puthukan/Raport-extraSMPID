@@ -1,0 +1,42 @@
+name: Deploy ke GitHub Pages
+
+# Deploy otomatis setiap kali ada push ke branch main,
+# dan bisa dijalankan manual dari tab Actions.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Izin yang dibutuhkan GitHub Pages untuk deploy via Actions.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Pastikan hanya satu proses deploy berjalan dalam satu waktu.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositori
+        uses: actions/checkout@v4
+
+      - name: Konfigurasi GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Unggah berkas situs
+        uses: actions/upload-pages-artifact@v3
+        with:
+          # Situs statis berada di root repositori.
+          path: '.'
+
+      - name: Deploy ke GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
