@@ -15,6 +15,10 @@
 
 * { box-sizing: border-box; }
 
+/* Pastikan elemen dengan atribut `hidden` benar-benar tersembunyi,
+   meskipun punya aturan display lain (mis. .modal-back, .login-wrap). */
+[hidden] { display: none !important; }
+
 html, body {
   margin: 0; padding: 0;
   background: var(--bg);
