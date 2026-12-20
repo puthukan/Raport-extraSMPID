@@ -556,50 +556,93 @@
     }).catch(function (err) { toast(err.message, 'err'); });
   }
 
-  /** Membuat berkas PDF dari satu atau beberapa HTML raport lalu mengunduhnya. */
+  /** Membuat berkas PDF dari satu atau beberapa HTML raport lalu mengunduhnya.
+      Tiap raport digambar sendiri-sendiri ke kanvas (menghindari batas tinggi
+      kanvas dan masalah kloning pada pustaka html2pdf) lalu diletakkan sebagai
+      halaman pada satu berkas PDF. */
   function generatePdf(htmlList, filename) {
-    if (typeof html2pdf === 'undefined') {
+    var h2c = window.html2canvas;
+    var JsPDF = window.jspdf && window.jspdf.jsPDF;
+    if (typeof h2c !== 'function' || !JsPDF) {
       toast('Pustaka PDF belum termuat. Periksa koneksi internet lalu muat ulang halaman.', 'err');
       return;
     }
-    // html2canvas tidak dapat merender elemen yang berada di luar layar,
-    // jadi area render ditampilkan di dalam viewport lalu ditutup tip.
-    var wrap = document.createElement('div');
-    wrap.id = 'pdfRenderArea';
-    wrap.style.cssText = 'position:fixed;top:0;left:0;width:794px;' +
-      'background:#ffffff;z-index:99998;';
-    wrap.innerHTML = htmlList.join('<div class="html2pdf__page-break"></div>');
-    document.body.appendChild(wrap);
-
-    var tip = document.createElement('div');
-    tip.className = 'small';
-    tip.style.cssText = 'position:fixed;top:8px;left:8px;z-index:99999;' +
-      'background:#111827;color:#fff;padding:6px 10px;border-radius:6px;';
-    tip.textContent = 'Menyiapkan PDF...';
-    document.body.appendChild(tip);
 
     var namaFile = String(filename || 'raport.pdf').replace(/[\\/:*?"<>|]+/g, '-');
 
+    // Area render harus berada di dalam viewport, jika tidak html2canvas
+    // menghasilkan kanvas kosong.
+    var holder = document.createElement('div');
+    holder.id = 'pdfRenderArea';
+    holder.style.cssText = 'position:absolute;left:0;top:0;width:794px;' +
+      'background:#ffffff;z-index:9998;';
+    document.body.appendChild(holder);
+
+    var tip = document.createElement('div');
+    tip.style.cssText = 'position:fixed;top:8px;left:8px;z-index:9999;' +
+      'background:#111827;color:#fff;padding:6px 10px;border-radius:6px;font-size:12px;';
+    tip.textContent = 'Menyiapkan PDF...';
+    document.body.appendChild(tip);
+
+    // Geser ke atas dulu: html2canvas memakai koordinat viewport, sehingga bila
+    // halaman sedang di-scroll hasil tangkapan bisa berupa halaman kosong.
+    var posX = window.scrollX, posY = window.scrollY;
+    window.scrollTo(0, 0);
+
+    var pdf = new JsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+    var lebarHalaman = pdf.internal.pageSize.getWidth();
+    var tinggiHalaman = pdf.internal.pageSize.getHeight();
+    var margin = 10;
+    var lebarMaks = lebarHalaman - margin * 2;
+    var tinggiMaks = tinggiHalaman - margin * 2;
+
     function bersihkan() {
-      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      if (holder.parentNode) holder.parentNode.removeChild(holder);
       if (tip.parentNode) tip.parentNode.removeChild(tip);
+      window.scrollTo(posX, posY);
+    }
+
+    function gambarKe(idx) {
+      if (idx >= htmlList.length) {
+        pdf.save(namaFile);
+        bersihkan();
+        toast('PDF berhasil diunduh.', 'ok');
+        return;
+      }
+
+      tip.textContent = 'Menyiapkan PDF ' + (idx + 1) + '/' + htmlList.length + '...';
+      holder.innerHTML = htmlList[idx];
+
+      // Beri kesempatan browser menata layout sebelum ditangkap.
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          h2c(holder, {
+            scale: 2,
+            useCORS: true,
+            backgroundColor: '#ffffff',
+            scrollX: 0,
+            scrollY: 0,
+            windowWidth: document.documentElement.clientWidth,
+            width: holder.scrollWidth,
+            height: holder.scrollHeight
+          }).then(function (canvas) {
+            var rasio = Math.min(lebarMaks / canvas.width, tinggiMaks / canvas.height);
+            var w = canvas.width * rasio;
+            var h = canvas.height * rasio;
+            if (idx > 0) pdf.addPage();
+            pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG',
+              (lebarHalaman - w) / 2, margin, w, h);
+            gambarKe(idx + 1);
+          }).catch(function (err) {
+            bersihkan();
+            toast('Gagal membuat PDF: ' + ((err && err.message) || err), 'err');
+          });
+        });
+      });
     }
 
     try {
-      html2pdf().set({
-        margin: [10, 10, 10, 10],
-        filename: namaFile,
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'] }
-      }).from(wrap).save().then(function () {
-        bersihkan();
-        toast('PDF berhasil diunduh.', 'ok');
-      }).catch(function (err) {
-        bersihkan();
-        toast('Gagal membuat PDF: ' + ((err && err.message) || err), 'err');
-      });
+      gambarKe(0);
     } catch (err) {
       bersihkan();
       toast('Gagal membuat PDF: ' + ((err && err.message) || err), 'err');
