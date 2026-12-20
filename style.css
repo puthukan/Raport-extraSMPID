@@ -191,7 +191,10 @@ table.data th {
 table.data tbody tr:hover { background: #f8fafc; }
 table.data td.num { width: 44px; color: var(--muted); }
 table.data td.act { white-space: nowrap; text-align: right; }
-table.data select.pred { min-width: 92px; }
+table.data input.nilai { width: 72px; text-align: center; }
+table.data td.pred-cell { font-weight: 600; white-space: nowrap; }
+table.data input.atKode { width: 70px; text-align: center; text-transform: uppercase; }
+table.data input.atMin { width: 90px; text-align: center; }
 table.data textarea.desc { min-height: 38px; min-width: 220px; }
 
 .empty { padding: 26px 16px; text-align: center; color: var(--muted); font-size: 13px; }
@@ -257,6 +260,26 @@ table.data textarea.desc { min-height: 38px; min-width: 220px; }
   display: flex; justify-content: space-between; gap: 12px;
   margin-top: auto; padding-top: 6px; border-top: 1px solid #000; font-size: 9pt;
 }
+
+/* ---------------- Progres nilai ---------------- */
+.pg-summary { display: flex; flex-wrap: wrap; gap: 22px; margin-bottom: 12px; }
+.pg-num { display: flex; flex-direction: column; min-width: 96px; }
+.pg-num b { font-size: 22px; line-height: 1.15; }
+.pg-num span { margin-top: 2px; }
+.pg-ok { color: var(--ok); }
+.pg-bad { color: var(--danger); }
+.pg-bar { height: 8px; background: #e2e8f0; border-radius: 999px; overflow: hidden; max-width: 220px; }
+.pg-bar.big { height: 12px; max-width: none; }
+.pg-bar span { display: block; height: 100%; background: var(--brand); transition: width .2s; }
+table.pg-matrix th, table.pg-matrix td { text-align: center; }
+table.pg-matrix td:first-child, table.pg-matrix th:first-child { text-align: left; }
+.pg-cell { font-variant-numeric: tabular-nums; }
+.pg-na { color: var(--muted); background: #f8fafc; }
+.pg-none { background: #fee2e2; color: #7f1d1d; }
+.pg-part { background: #fef3c7; color: #78350f; }
+.pg-full { background: #dcfce7; color: #14532d; }
+.pg-total, table.pg-matrix tr.pg-sumrow td { font-weight: 600; }
+table.pg-matrix tr.pg-sumrow td:first-child { font-weight: 700; }
 
 /* ---------------- Responsive ---------------- */
 @media (max-width: 820px) {

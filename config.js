@@ -10,10 +10,12 @@ window.APP_CONFIG = {
   TAHUN_AJARAN: '2025/2026',
   SEMESTER: ['Ganjil', 'Genap'],
 
-  PREDIKAT: [
-    { kode: 'A', label: 'Sangat Baik' },
-    { kode: 'B', label: 'Baik' },
-    { kode: 'C', label: 'Cukup' },
-    { kode: 'D', label: 'Perlu Bimbingan' }
+  /* Rentang bawaan nilai angka -> predikat (dapat diubah admin pada menu "Aturan Nilai").
+     Diperiksa berurutan dari nilai minimal terbesar. */
+  PREDIKAT_RANGE: [
+    { min: 90, kode: 'A', label: 'Sangat Baik' },
+    { min: 80, kode: 'B', label: 'Baik' },
+    { min: 70, kode: 'C', label: 'Cukup' },
+    { min: 0, kode: 'D', label: 'Perlu Bimbingan' }
   ]
 };

@@ -34,12 +34,19 @@ var HEADERS = {
   Ekstrakurikuler: ['kode', 'nama', 'pembina_username', 'deskripsi', 'aktif'],
   Siswa: ['nis', 'nisn', 'nama', 'kelas', 'jenis_kelamin', 'aktif'],
   Anggota: ['id', 'nis', 'kode_ekstra', 'tahun_ajaran'],
-  Nilai: ['id', 'nis', 'kode_ekstra', 'tahun_ajaran', 'semester', 'predikat', 'deskripsi', 'updated_at', 'updated_by'],
+  Nilai: ['id', 'nis', 'kode_ekstra', 'tahun_ajaran', 'semester', 'predikat', 'deskripsi', 'updated_at', 'updated_by', 'nilai'],
   Settings: ['key', 'value']
 };
 
-var PREDIKAT_VALID = ['A', 'B', 'C', 'D'];
 var SESSION_TTL = 21600; // 6 jam (detik)
+
+/* Aturan baku nilai angka -> predikat. Dapat diubah admin dari menu Aturan Nilai. */
+var DEFAULT_PREDIKAT_ATURAN = [
+  { kode: 'A', label: 'Sangat Baik', min: 90 },
+  { kode: 'B', label: 'Baik', min: 80 },
+  { kode: 'C', label: 'Cukup', min: 70 },
+  { kode: 'D', label: 'Perlu Bimbingan', min: 0 }
+];
 
 var SETTING_DEFAULTS = {
   nama_sekolah: 'SMP NEGERI 1 CONTOH',
@@ -49,7 +56,8 @@ var SETTING_DEFAULTS = {
   nip_kepala_sekolah: '',
   tahun_ajaran: '2025/2026',
   semester: 'Ganjil',
-  tanggal_raport: ''
+  tanggal_raport: '',
+  predikat_aturan: JSON.stringify(DEFAULT_PREDIKAT_ATURAN)
 };
 
 /* ------------------------------ Entrypoint ------------------------------ */
@@ -111,6 +119,7 @@ function handle_(req) {
     case 'saveEkstra':   return admin_(user) || saveEkstra_(p);
     case 'deleteEkstra': return admin_(user) || deleteEkstra_(p);
     case 'saveSettings': return admin_(user) || saveSettings_(p);
+    case 'progresNilai': return admin_(user) || ok_(progresNilai_(user, p));
 
     default:
       return fail_('Aksi tidak dikenal: ' + action, 'UNKNOWN');
@@ -347,9 +356,102 @@ function listNilai_(user, p) {
       semester: String(n.semester),
       predikat: String(n.predikat || '').toUpperCase(),
       deskripsi: String(n.deskripsi || ''),
+      nilai: String(n.nilai == null ? '' : n.nilai),
       updated_at: String(n.updated_at || '')
     };
   });
+}
+
+/**
+ * Rekap progres pengisian nilai (khusus admin).
+ * Siswa dianggap "sudah dinilai" bila baris Nilai pada tahun & semester terpilih
+ * sudah memiliki predikat DAN deskripsi, serta siswa terdaftar sebagai anggota
+ * muatan lokal tersebut pada tahun ajaran itu.
+ * Hasil: total per muatan lokal, per rombel, dan per kombinasi (untuk matriks).
+ */
+function progresNilai_(user, p) {
+  var settings = getSettings_();
+  var tahun = String(p.tahun_ajaran || '').trim() || String(settings.tahun_ajaran || '');
+  var semester = String(p.semester || '').trim() || String(settings.semester || '');
+
+  var siswa = {};
+  readTable_(SHEET.SISWA).forEach(function (s) {
+    siswa[String(s.nis).trim()] = { kelas: String(s.kelas || '').trim() };
+  });
+
+  var ekstraOrder = [];
+  var ekstraNama = {};
+  readTable_(SHEET.EKSTRA).forEach(function (e) {
+    var k = String(e.kode).trim().toUpperCase();
+    if (!k) return;
+    if (ekstraOrder.indexOf(k) < 0) ekstraOrder.push(k);
+    ekstraNama[k] = String(e.nama || '');
+  });
+  ekstraOrder.sort();
+
+  var sel = {};   // "KODE|KELAS" -> { kode, kelas, total, dinilai }
+  function selOf(kode, kelas) {
+    var key = kode + '|' + kelas;
+    if (!sel[key]) sel[key] = { kode: kode, kelas: kelas, total: 0, dinilai: 0 };
+    return sel[key];
+  }
+
+  var anggotaSet = {};   // "KODE|NIS"
+  readTable_(SHEET.ANGGOTA).forEach(function (a) {
+    if (String(a.tahun_ajaran).trim() !== tahun) return;
+    var k = String(a.kode_ekstra).trim().toUpperCase();
+    var nis = String(a.nis).trim();
+    var s = siswa[nis];
+    if (!s || !s.kelas) return;
+    anggotaSet[k + '|' + nis] = true;
+    selOf(k, s.kelas).total++;
+  });
+
+  var sudah = {};   // hindari hitung ganda
+  readTable_(SHEET.NILAI).forEach(function (n) {
+    if (String(n.tahun_ajaran).trim() !== tahun) return;
+    if (String(n.semester).trim() !== semester) return;
+    if (!String(n.predikat || '').trim() || !String(n.deskripsi || '').trim()) return;
+    var k = String(n.kode_ekstra).trim().toUpperCase();
+    var nis = String(n.nis).trim();
+    var key = k + '|' + nis;
+    if (!anggotaSet[key] || sudah[key]) return;
+    var s = siswa[nis];
+    if (!s || !s.kelas) return;
+    sudah[key] = true;
+    selOf(k, s.kelas).dinilai++;
+  });
+
+  var selList = Object.keys(sel).map(function (key) { return sel[key]; });
+
+  var perEkstra = ekstraOrder.map(function (k) {
+    var agg = { kode: k, nama: ekstraNama[k] || k, total: 0, dinilai: 0 };
+    selList.forEach(function (c) {
+      if (c.kode === k) { agg.total += c.total; agg.dinilai += c.dinilai; }
+    });
+    return agg;
+  }).filter(function (e) { return e.total > 0; });
+
+  var kelasMap = {};
+  selList.forEach(function (c) {
+    if (!kelasMap[c.kelas]) kelasMap[c.kelas] = { kelas: c.kelas, total: 0, dinilai: 0 };
+    kelasMap[c.kelas].total += c.total;
+    kelasMap[c.kelas].dinilai += c.dinilai;
+  });
+  var perKelas = Object.keys(kelasMap).map(function (k) { return kelasMap[k]; })
+    .sort(function (a, b) { return a.kelas.localeCompare(b.kelas, 'id', { numeric: true }); });
+
+  var total = { total: 0, dinilai: 0 };
+  perKelas.forEach(function (c) { total.total += c.total; total.dinilai += c.dinilai; });
+
+  return {
+    tahun_ajaran: tahun,
+    semester: semester,
+    ekstra: perEkstra,
+    kelas: perKelas,
+    sel: selList,
+    total: total
+  };
 }
 
 function raportSiswa_(user, p) {
@@ -372,6 +474,7 @@ function raportSiswa_(user, p) {
     return {
       kode_ekstra: n.kode_ekstra,
       nama_ekstra: ekstraNama[n.kode_ekstra] || n.kode_ekstra,
+      nilai: n.nilai,
       predikat: n.predikat,
       deskripsi: n.deskripsi
     };
@@ -409,6 +512,8 @@ function saveNilai_(user, p) {
     readTable_(SHEET.SISWA).forEach(function (s) { nisValid[String(s.nis).trim()] = true; });
     var kelasSiswa = mapKelasSiswa_();
 
+    var aturanPredikat = getPredikatAturan_();
+
     var saved = 0;
     var toDelete = [];
 
@@ -417,26 +522,33 @@ function saveNilai_(user, p) {
       var kode = String(it.kode_ekstra || '').trim().toUpperCase();
       var tahun = String(it.tahun_ajaran || '').trim();
       var semester = String(it.semester || '').trim();
-      var predikat = String(it.predikat || '').trim().toUpperCase();
       var deskripsi = String(it.deskripsi || '').trim();
+      var nilai = String(it.nilai == null ? '' : it.nilai).trim();
 
       if (!nis || !kode || !tahun || !semester) return;
       if (!nisValid[nis]) throw new Error('NIS ' + nis + ' tidak terdaftar pada data siswa.');
       if (!bolehPasangan_(user, kode, kelasSiswa[nis])) {
         throw new Error('Anda tidak berhak menilai muatan lokal ' + kode + ' pada kelas ' + (kelasSiswa[nis] || '-') + '.');
       }
-      if (predikat && PREDIKAT_VALID.indexOf(predikat) < 0) throw new Error('Predikat tidak valid: ' + predikat + '.');
+      if (nilai !== '') {
+        var angka = Number(nilai);
+        if (!isFinite(angka) || Math.floor(angka) !== angka || angka < 0 || angka > 100) {
+          throw new Error('Nilai harus bilangan bulat 0 sampai 100.');
+        }
+        nilai = String(angka);
+      }
+      var predikat = predikatDariNilai_(nilai, aturanPredikat);
 
       var id = nis + '|' + kode + '|' + tahun + '|' + semester;
 
-      if (!predikat && !deskripsi) {
+      if (!nilai && !deskripsi) {
         if (map[id]) toDelete.push(map[id]);
         return;
       }
 
       var payload = {
         id: id, nis: nis, kode_ekstra: kode, tahun_ajaran: tahun, semester: semester,
-        predikat: predikat, deskripsi: deskripsi,
+        predikat: predikat, deskripsi: deskripsi, nilai: nilai,
         updated_at: new Date().toISOString(),
         updated_by: user.username
       };
@@ -765,6 +877,7 @@ function saveSettings_(p) {
 
   Object.keys(data).forEach(function (k) {
     var v = String(data[k] == null ? '' : data[k]);
+    if (k === 'predikat_aturan') v = JSON.stringify(parsePredikatAturan_(v));
     if (map[k]) updateRow_(SHEET.SETTINGS, map[k], { value: v });
     else appendRow_(SHEET.SETTINGS, { key: k, value: v });
   });
@@ -870,6 +983,47 @@ function deleteRows_(name, rowIndexes) {
 function isTrue_(v) {
   var s = String(v == null ? '' : v).trim().toLowerCase();
   return ['true', '1', 'ya', 'yes', 'y', 'aktif'].indexOf(s) >= 0;
+}
+
+/** Mengurai aturan predikat (JSON string / array) menjadi daftar {kode,label,min} terurut menurun. */
+function parsePredikatAturan_(raw) {
+  var arr = null;
+  if (raw && typeof raw === 'string') {
+    try { arr = JSON.parse(raw); } catch (e) { arr = null; }
+  } else if (raw && raw.length) {
+    arr = raw;
+  }
+  if (!arr || !arr.length) return DEFAULT_PREDIKAT_ATURAN.slice();
+
+  var out = [];
+  arr.forEach(function (r) {
+    if (!r) return;
+    var kode = String(r.kode || '').trim().toUpperCase();
+    var min = Number(r.min);
+    if (!kode || !isFinite(min)) return;
+    out.push({ kode: kode, label: String(r.label || ''), min: Math.round(min) });
+  });
+  if (!out.length) return DEFAULT_PREDIKAT_ATURAN.slice();
+  out.sort(function (a, b) { return b.min - a.min; });
+  return out;
+}
+
+/** Aturan predikat aktif (dari Settings, atau bawaan bila belum diatur). */
+function getPredikatAturan_() {
+  return parsePredikatAturan_(getSettings_().predikat_aturan);
+}
+
+/** Menentukan predikat (mis. A/B/C/D) dari nilai angka 0-100. Kosong bila nilai kosong. */
+function predikatDariNilai_(v, aturan) {
+  var s = String(v == null ? '' : v).trim();
+  if (s === '') return '';
+  var n = Number(s);
+  if (!isFinite(n)) return '';
+  var range = aturan || getPredikatAturan_();
+  for (var i = 0; i < range.length; i++) {
+    if (n >= range[i].min) return range[i].kode;
+  }
+  return '';
 }
 
 function normalizeList_(v) {

@@ -177,6 +177,8 @@
       { id: 'ekstra', icon: '\u2691', label: 'Muatan Lokal' },
       { id: 'pembina', icon: '\u2691', label: 'Guru Pembina' },
       { id: 'anggota', icon: '\u2714', label: 'Anggota Mulok' },
+      { id: 'progres', icon: '\u25A6', label: 'Progres Nilai' },
+      { id: 'aturan', icon: '\u2261', label: 'Aturan Nilai' },
       { id: 'pengaturan', icon: '\u2699', label: 'Pengaturan' }
     ],
     pembina: [
@@ -257,11 +259,41 @@
     }).join('');
   }
 
-  function predikatOptions(selected) {
-    return '<option value="">-</option>' + CFG.PREDIKAT.map(function (p) {
-      return '<option value="' + esc(p.kode) + '"' + (p.kode === selected ? ' selected' : '') + '>' +
-        esc(p.kode + ' (' + p.label + ')') + '</option>';
-    }).join('');
+  /** Aturan predikat aktif: dari Pengaturan (dinamis) atau bawaan config.js. */
+  function predikatAturan() {
+    var raw = state.settings ? state.settings.predikat_aturan : '';
+    var arr = null;
+    if (raw) {
+      try { arr = (typeof raw === 'string') ? JSON.parse(raw) : raw; } catch (e) { arr = null; }
+    }
+    if (!arr || !arr.length) arr = (CFG.PREDIKAT_RANGE || []).slice();
+    return arr.filter(function (r) { return r && r.kode != null && isFinite(Number(r.min)); })
+      .map(function (r) {
+        return { kode: String(r.kode).toUpperCase(), label: String(r.label || ''), min: Number(r.min) };
+      })
+      .sort(function (a, b) { return b.min - a.min; });
+  }
+
+  /** Menentukan kode predikat dari nilai angka 0-100. Kosong bila nilai kosong. */
+  function predikatDariNilai(v) {
+    var s = String(v == null ? '' : v).trim();
+    if (s === '') return '';
+    var n = Number(s);
+    if (isNaN(n)) return '';
+    var range = predikatAturan();
+    for (var i = 0; i < range.length; i++) {
+      if (n >= range[i].min) return range[i].kode;
+    }
+    return '';
+  }
+
+  /** Teks predikat lengkap, mis. "A (Sangat Baik)". */
+  function predikatLabel(v) {
+    var kode = predikatDariNilai(v);
+    if (!kode) return '-';
+    var label = '';
+    predikatAturan().forEach(function (p) { if (p.kode === kode) label = p.label; });
+    return kode + (label ? ' (' + label + ')' : '');
   }
 
   function filterBar() {
@@ -355,6 +387,7 @@
           nis: String(a.nis),
           nama: s.nama || a.nis,
           kelas: s.kelas || '',
+          nilai: n.nilai == null ? '' : String(n.nilai),
           predikat: n.predikat || '',
           deskripsi: n.deskripsi || ''
         };
@@ -381,7 +414,8 @@
 
     var html = '<table class="data"><thead><tr>' +
       '<th class="num">No</th><th>NIS</th><th>Nama Siswa</th><th>Kelas</th>' +
-      '<th style="width:150px">Predikat</th><th>Deskripsi Capaian</th><th class="act">Aksi</th>' +
+      '<th style="width:90px">Nilai</th><th style="width:150px">Predikat</th>' +
+      '<th>Deskripsi Capaian</th><th class="act">Aksi</th>' +
       '</tr></thead><tbody>';
 
     nilaiRows.forEach(function (r, i) {
@@ -390,7 +424,8 @@
         '<td>' + esc(r.nis) + '</td>' +
         '<td><b>' + esc(r.nama) + '</b></td>' +
         '<td>' + esc(r.kelas) + '</td>' +
-        '<td><select class="pred">' + predikatOptions(r.predikat) + '</select></td>' +
+        '<td><input type="number" class="nilai" min="0" max="100" step="1" value="' + esc(r.nilai) + '" placeholder="-"></td>' +
+        '<td class="pred-cell"><b>' + esc(predikatLabel(r.nilai)) + '</b></td>' +
         '<td><textarea class="desc" placeholder="Deskripsi capaian...">' + esc(r.deskripsi) + '</textarea></td>' +
         '<td class="act"><button class="btn small" data-print="' + esc(r.nis) + '">Cetak</button></td>' +
         '</tr>';
@@ -400,6 +435,13 @@
     wrap.innerHTML = html;
     $('infoRows').textContent = nilaiRows.length + ' siswa';
 
+    wrap.querySelectorAll('input.nilai').forEach(function (inp) {
+      inp.addEventListener('input', function () {
+        var cell = inp.closest('tr').querySelector('.pred-cell');
+        if (cell) cell.innerHTML = '<b>' + esc(predikatLabel(inp.value)) + '</b>';
+      });
+    });
+
     wrap.querySelectorAll('[data-print]').forEach(function (b) {
       b.addEventListener('click', function () { cetakRaport(b.dataset.print); });
     });
@@ -408,14 +450,14 @@
   function collectNilai() {
     var items = [];
     document.querySelectorAll('#tblWrap tbody tr').forEach(function (tr) {
-      var pred = tr.querySelector('.pred').value;
+      var nilaiEl = tr.querySelector('.nilai');
       var desc = tr.querySelector('.desc').value.trim();
       items.push({
         nis: tr.dataset.nis,
         kode_ekstra: state.filter.kode,
         tahun_ajaran: state.filter.tahun,
         semester: state.filter.semester,
-        predikat: pred,
+        nilai: nilaiEl ? nilaiEl.value.trim() : '',
         deskripsi: desc
       });
     });
@@ -437,14 +479,14 @@
 
   function exportNilai() {
     if (!nilaiRows.length) { toast('Tidak ada data untuk diekspor.', 'err'); return; }
-    var rows = [['No', 'NIS', 'Nama', 'Kelas', 'Muatan Lokal', 'Tahun Ajaran', 'Semester', 'Predikat', 'Deskripsi']];
+    var rows = [['No', 'NIS', 'Nama', 'Kelas', 'Muatan Lokal', 'Tahun Ajaran', 'Semester', 'Nilai', 'Predikat', 'Deskripsi']];
     var ekstra = state.ekstra.filter(function (e) { return e.kode === state.filter.kode; })[0];
     var namaEkstra = ekstra ? ekstra.nama : state.filter.kode;
 
     collectNilai().forEach(function (it, i) {
       var r = nilaiRows[i];
       rows.push([i + 1, it.nis, r.nama, r.kelas, namaEkstra, state.filter.tahun, state.filter.semester,
-        it.predikat, it.deskripsi]);
+        it.nilai, predikatDariNilai(it.nilai), it.deskripsi]);
     });
 
     downloadCSV('nilai_' + state.filter.kode + '_' + state.filter.semester + '_' +
@@ -459,9 +501,10 @@
     var body = nilai.length ? nilai.map(function (n, i) {
       return '<tr><td style="text-align:center">' + (i + 1) + '</td>' +
         '<td>' + esc(n.nama_ekstra || n.kode_ekstra) + '</td>' +
+        '<td style="text-align:center">' + esc(n.nilai == null || n.nilai === '' ? '-' : n.nilai) + '</td>' +
         '<td style="text-align:center"><b>' + esc(n.predikat || '-') + '</b></td>' +
         '<td>' + esc(n.deskripsi || '-') + '</td></tr>';
-    }).join('') : '<tr><td colspan="4" style="text-align:center">Belum ada data nilai</td></tr>';
+    }).join('') : '<tr><td colspan="5" style="text-align:center">Belum ada data nilai</td></tr>';
 
     return '<div class="raport">' +
       '<div class="rp-head">' +
@@ -477,8 +520,8 @@
       '<tr><td class="k">Semester</td><td class="s">:</td><td>' + esc(d.semester) + '</td></tr>' +
       '</table>' +
       '<table class="rp-table"><thead><tr>' +
-      '<th style="width:40px">No</th><th style="width:170px">Muatan Lokal</th>' +
-      '<th style="width:90px">Predikat</th><th>Deskripsi Capaian</th>' +
+      '<th style="width:40px">No</th><th style="width:160px">Muatan Lokal</th>' +
+      '<th style="width:56px">Nilai</th><th style="width:80px">Predikat</th><th>Deskripsi Capaian</th>' +
       '</tr></thead><tbody>' + body + '</tbody></table>' +
       '<div class="rp-foot">' +
       '<div class="box"><div>Mengetahui,</div><div>Orang Tua/Wali</div>' +
@@ -534,6 +577,7 @@
         (nilaiBySiswa[nis] = nilaiBySiswa[nis] || []).push({
           kode_ekstra: n.kode_ekstra,
           nama_ekstra: n.nama_ekstra,
+          nilai: n.nilai,
           predikat: n.predikat,
           deskripsi: n.deskripsi
         });
@@ -566,6 +610,239 @@
       if (!hasil.length) { toast('Tidak ada raport yang bisa dicetak.', 'err'); return; }
       doPrint(hasil);
     }).catch(function (err) { toast(err.message, 'err'); });
+  }
+
+  /* ============================ PAGE: PROGRES ========================== */
+  /** Persentase aman (0 bila tidak ada target). */
+  function pct(a, b) { return b > 0 ? Math.round((a * 100) / b) : 0; }
+
+  /** Kelas warna sel berdasarkan tingkat keterisian. */
+  function selClass(c) {
+    if (!c.total) return 'pg-na';
+    if (c.dinilai >= c.total) return 'pg-full';
+    if (c.dinilai > 0) return 'pg-part';
+    return 'pg-none';
+  }
+
+  function progresSummary(t) {
+    var p = pct(t.dinilai, t.total);
+    return '<div class="pg-summary">' +
+      '<div class="pg-num"><b>' + t.total + '</b><span class="muted small">Target siswa</span></div>' +
+      '<div class="pg-num"><b class="pg-ok">' + t.dinilai + '</b><span class="muted small">Sudah dinilai</span></div>' +
+      '<div class="pg-num"><b class="pg-bad">' + (t.total - t.dinilai) + '</b><span class="muted small">Belum dinilai</span></div>' +
+      '<div class="pg-num"><b>' + p + '%</b><span class="muted small">Keterisian</span></div>' +
+      '</div>' +
+      '<div class="pg-bar big"><span style="width:' + p + '%"></span></div>';
+  }
+
+  function renderProgres(d) {
+    var wrap = $('progresHasil');
+    if (!d || !d.ekstra || !d.ekstra.length) {
+      wrap.innerHTML = '<div class="panel"><div class="empty">Belum ada data anggota / nilai ' +
+        'untuk tahun ajaran &amp; semester ini.</div></div>';
+      return;
+    }
+
+    var kelasList = d.kelas.map(function (k) { return k.kelas; });
+    var selMap = {};
+    d.sel.forEach(function (c) { selMap[c.kode + '|' + c.kelas] = c; });
+
+    var html = '<div class="panel">' +
+      '<div class="panel-head"><h2>Ringkasan</h2>' +
+      '<span class="muted small">T.A. ' + esc(d.tahun_ajaran) + ' \u2022 Semester ' + esc(d.semester) + '</span></div>' +
+      '<div class="panel-body">' + progresSummary(d.total) + '</div></div>';
+
+    if (kelasList.length) {
+      html += '<div class="panel">' +
+        '<div class="panel-head"><h2>Matriks Muatan Lokal \u00D7 Rombel</h2>' +
+        '<span class="muted small">Angka = sudah dinilai / total siswa</span></div>' +
+        '<div class="panel-body flush"><div class="table-wrap"><table class="data pg-matrix"><thead><tr>' +
+        '<th>Muatan Lokal</th>' +
+        kelasList.map(function (k) { return '<th class="pg-col">' + esc(k) + '</th>'; }).join('') +
+        '<th class="pg-col">Total</th></tr></thead><tbody>';
+
+      d.ekstra.forEach(function (e) {
+        html += '<tr><td><b>' + esc(e.kode) + '</b><br><span class="muted small">' + esc(e.nama) + '</span></td>';
+        kelasList.forEach(function (k) {
+          var c = selMap[e.kode + '|' + k] || { total: 0, dinilai: 0 };
+          html += '<td class="pg-cell ' + selClass(c) + '">' +
+            (c.total ? (c.dinilai + '/' + c.total) : '-') + '</td>';
+        });
+        html += '<td class="pg-cell pg-total ' + selClass(e) + '">' + e.dinilai + '/' + e.total + '</td></tr>';
+      });
+
+      html += '<tr class="pg-sumrow"><td>TOTAL</td>';
+      kelasList.forEach(function (k) {
+        var kk = { total: 0, dinilai: 0 };
+        d.kelas.forEach(function (x) { if (x.kelas === k) kk = x; });
+        html += '<td class="pg-cell pg-total">' + kk.dinilai + '/' + kk.total + '</td>';
+      });
+      html += '<td class="pg-cell pg-total">' + d.total.dinilai + '/' + d.total.total + '</td></tr>';
+      html += '</tbody></table></div></div></div>';
+    }
+
+    html += '<div class="panel">' +
+      '<div class="panel-head"><h2>Progres per Rombel</h2></div>' +
+      '<div class="panel-body flush"><div class="table-wrap"><table class="data"><thead><tr>' +
+      '<th>Rombel</th><th class="num">Target</th><th class="num">Sudah</th><th class="num">Belum</th><th>Keterisian</th>' +
+      '</tr></thead><tbody>';
+    d.kelas.forEach(function (k) {
+      var p = pct(k.dinilai, k.total);
+      html += '<tr><td><b>' + esc(k.kelas) + '</b></td><td class="num">' + k.total + '</td>' +
+        '<td class="num pg-ok">' + k.dinilai + '</td><td class="num pg-bad">' + (k.total - k.dinilai) + '</td>' +
+        '<td><div class="pg-bar"><span style="width:' + p + '%"></span></div>' +
+        '<span class="small muted">' + p + '%</span></td></tr>';
+    });
+    html += '</tbody></table></div></div></div>';
+
+    wrap.innerHTML = html;
+  }
+
+  function loadProgres() {
+    var btn = $('btnMuatProgres');
+    var tahun = ($('pgTahun').value || '').trim() || CFG.TAHUN_AJARAN;
+    var semester = $('pgSemester').value;
+    state.filter.tahun = tahun;
+    state.filter.semester = semester;
+    loading(btn, true, 'Memuat...');
+    api('progresNilai', { tahun_ajaran: tahun, semester: semester })
+      .then(function (d) { renderProgres(d); })
+      .catch(function (err) { toast(err.message, 'err'); })
+      .then(function () { loading(btn, false); });
+  }
+
+  PAGES.progres = {
+    render: function () {
+      return '' +
+        '<div class="panel">' +
+        '<div class="panel-head"><h2>Progres Pengisian Nilai</h2>' +
+        '<div class="toolbar"><button class="btn primary" id="btnMuatProgres">Muat Data</button></div></div>' +
+        '<div class="panel-body"><div class="toolbar">' +
+        '<label class="field"><span>Semester</span><select id="pgSemester">' + semesterOptions(state.filter.semester) + '</select></label>' +
+        '<label class="field"><span>Tahun Ajaran</span><input type="text" id="pgTahun" value="' + esc(state.filter.tahun) + '"></label>' +
+        '</div></div></div>' +
+        '<div id="progresHasil"><div class="panel"><div class="empty">Tekan <b>Muat Data</b> untuk menampilkan progres.</div></div></div>';
+    },
+    after: function () {
+      var btn = $('btnMuatProgres');
+      if (btn) { btn.addEventListener('click', loadProgres); loadProgres(); }
+    }
+  };
+
+  /* ======================== PAGE: ATURAN NILAI ========================= */
+  function aturanRowHtml(kode, label, min) {
+    return '<tr>' +
+      '<td><input type="text" class="atKode" maxlength="4" value="' + esc(kode) + '" placeholder="A"></td>' +
+      '<td><input type="text" class="atLabel" value="' + esc(label) + '" placeholder="Sangat Baik"></td>' +
+      '<td><input type="number" class="atMin" min="0" max="100" step="1" value="' +
+      esc(min == null || min === '' ? '' : min) + '" placeholder="90"></td>' +
+      '<td class="act"><button class="btn small danger" data-del-aturan="1">Hapus</button></td>' +
+      '</tr>';
+  }
+
+  function renderAturanRows() {
+    var tbody = document.querySelector('#tblAturan tbody');
+    var list = predikatAturan();
+    if (!list.length) list = [{ kode: '', label: '', min: '' }];
+    tbody.innerHTML = list.map(function (r) { return aturanRowHtml(r.kode, r.label, r.min); }).join('');
+    updateAturanPreview();
+  }
+
+  function collectAturan() {
+    var list = [];
+    document.querySelectorAll('#tblAturan tbody tr').forEach(function (tr) {
+      var kode = tr.querySelector('.atKode').value.trim().toUpperCase();
+      var label = tr.querySelector('.atLabel').value.trim();
+      var minRaw = tr.querySelector('.atMin').value.trim();
+      if (!kode && minRaw === '') return;
+      list.push({ kode: kode, label: label, min: minRaw });
+    });
+    return list;
+  }
+
+  function updateAturanPreview() {
+    var el = $('aturanPreview');
+    if (!el) return;
+    var list = collectAturan().filter(function (r) { return r.kode && r.min !== ''; })
+      .map(function (r) { return { kode: r.kode, label: r.label, min: Number(r.min) }; })
+      .sort(function (a, b) { return b.min - a.min; });
+    if (!list.length) { el.textContent = ''; return; }
+    el.innerHTML = 'Pratinjau: ' + list.map(function (r) {
+      return 'nilai \u2265 ' + r.min + ' \u2192 <b>' + esc(r.kode) + '</b>' +
+        (r.label ? ' (' + esc(r.label) + ')' : '');
+    }).join(' \u2022 ');
+  }
+
+  PAGES.aturan = {
+    render: function () {
+      return '<div class="panel">' +
+        '<div class="panel-head"><h2>Aturan Nilai &amp; Predikat</h2>' +
+        '<div class="toolbar">' +
+        '<button class="btn" id="btnTambahAturan">+ Tambah Predikat</button>' +
+        '<button class="btn primary" id="btnSimpanAturan">Simpan Aturan</button>' +
+        '</div></div>' +
+        '<div class="panel-body">' +
+        '<p class="muted small">Tentukan batas <b>nilai minimal</b> tiap predikat. Predikat pada rapor dihitung ' +
+        'otomatis dari nilai angka memakai aturan ini. Wajib ada satu baris dengan nilai minimal <b>0</b> ' +
+        'agar semua nilai (0-100) memiliki predikat.</p>' +
+        '<div class="table-wrap"><table class="data" id="tblAturan"><thead><tr>' +
+        '<th style="width:130px">Predikat</th><th>Keterangan</th>' +
+        '<th style="width:160px">Nilai minimal</th><th class="act">Aksi</th>' +
+        '</tr></thead><tbody></tbody></table></div>' +
+        '<p class="muted small" id="aturanPreview"></p>' +
+        '</div></div>';
+    },
+    after: function () {
+      renderAturanRows();
+      var tbl = $('tblAturan');
+      tbl.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-del-aturan]');
+        if (!b) return;
+        var tr = b.closest('tr');
+        var tbody = tr.parentNode;
+        tbody.removeChild(tr);
+        if (!tbody.children.length) tbody.insertAdjacentHTML('beforeend', aturanRowHtml('', '', ''));
+        updateAturanPreview();
+      });
+      tbl.addEventListener('input', updateAturanPreview);
+      $('btnTambahAturan').addEventListener('click', function () {
+        document.querySelector('#tblAturan tbody').insertAdjacentHTML('beforeend', aturanRowHtml('', '', ''));
+      });
+      $('btnSimpanAturan').addEventListener('click', saveAturan);
+    }
+  };
+
+  function saveAturan() {
+    var list = collectAturan();
+    if (!list.length) { toast('Tambahkan minimal satu predikat.', 'err'); return; }
+
+    var kodeSet = {}, adaNol = false;
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i];
+      if (!r.kode) { toast('Kode predikat wajib diisi.', 'err'); return; }
+      var n = Number(r.min);
+      if (r.min === '' || !isFinite(n) || Math.floor(n) !== n || n < 0 || n > 100) {
+        toast('Nilai minimal predikat ' + r.kode + ' harus bilangan bulat 0-100.', 'err'); return;
+      }
+      if (kodeSet[r.kode]) { toast('Kode predikat "' + r.kode + '" dipakai lebih dari sekali.', 'err'); return; }
+      kodeSet[r.kode] = true;
+      if (n === 0) adaNol = true;
+      r.min = n;
+    }
+    if (!adaNol) { toast('Wajib ada satu predikat dengan nilai minimal 0.', 'err'); return; }
+
+    list.sort(function (a, b) { return b.min - a.min; });
+
+    var btn = $('btnSimpanAturan');
+    loading(btn, true, 'Menyimpan...');
+    api('saveSettings', { settings: { predikat_aturan: JSON.stringify(list) } })
+      .then(function (res) {
+        state.settings = res.settings || state.settings;
+        toast('Aturan nilai tersimpan.', 'ok');
+        renderAturanRows();
+      })
+      .catch(function (err) { toast(err.message, 'err'); })
+      .then(function () { loading(btn, false); });
   }
 
   /* ============================ PAGE: SISWA ============================ */
