@@ -377,7 +377,7 @@ function raportSiswa_(user, p) {
     };
   });
 
-  return {
+  return ok_({
     siswa: {
       nis: String(s.nis),
       nisn: String(s.nisn || ''),
@@ -388,7 +388,7 @@ function raportSiswa_(user, p) {
     tahun_ajaran: tahun,
     semester: semester,
     nilai: nilai
-  };
+  });
 }
 
 /* -------------------------------- Penulisan ------------------------------- */
