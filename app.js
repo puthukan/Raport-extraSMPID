@@ -523,31 +523,48 @@
       toast('Pustaka PDF belum termuat. Periksa koneksi internet lalu muat ulang halaman.', 'err');
       return;
     }
+    // html2canvas tidak dapat merender elemen yang berada di luar layar,
+    // jadi area render ditampilkan di dalam viewport lalu ditutup tip.
     var wrap = document.createElement('div');
-    wrap.style.position = 'fixed';
-    wrap.style.left = '-10000px';
-    wrap.style.top = '0';
-    wrap.style.width = '794px';        // lebar kertas A4 (96dpi)
-    wrap.style.background = '#ffffff';
+    wrap.id = 'pdfRenderArea';
+    wrap.style.cssText = 'position:fixed;top:0;left:0;width:794px;' +
+      'background:#ffffff;z-index:99998;';
     wrap.innerHTML = htmlList.join('<div class="html2pdf__page-break"></div>');
     document.body.appendChild(wrap);
 
+    var tip = document.createElement('div');
+    tip.className = 'small';
+    tip.style.cssText = 'position:fixed;top:8px;left:8px;z-index:99999;' +
+      'background:#111827;color:#fff;padding:6px 10px;border-radius:6px;';
+    tip.textContent = 'Menyiapkan PDF...';
+    document.body.appendChild(tip);
+
     var namaFile = String(filename || 'raport.pdf').replace(/[\\/:*?"<>|]+/g, '-');
 
-    html2pdf().set({
-      margin: [10, 10, 10, 10],
-      filename: namaFile,
-      image: { type: 'jpeg', quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
-      jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-      pagebreak: { mode: ['css', 'legacy'] }
-    }).from(wrap).save().then(function () {
+    function bersihkan() {
       if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
-      toast('PDF berhasil diunduh.', 'ok');
-    }).catch(function (err) {
-      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      if (tip.parentNode) tip.parentNode.removeChild(tip);
+    }
+
+    try {
+      html2pdf().set({
+        margin: [10, 10, 10, 10],
+        filename: namaFile,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'] }
+      }).from(wrap).save().then(function () {
+        bersihkan();
+        toast('PDF berhasil diunduh.', 'ok');
+      }).catch(function (err) {
+        bersihkan();
+        toast('Gagal membuat PDF: ' + ((err && err.message) || err), 'err');
+      });
+    } catch (err) {
+      bersihkan();
       toast('Gagal membuat PDF: ' + ((err && err.message) || err), 'err');
-    });
+    }
   }
 
   function namaFilePdf(label) {
