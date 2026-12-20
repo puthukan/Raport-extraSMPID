@@ -91,15 +91,26 @@
       payload: payload || {}
     };
 
+    var timer = null;
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    if (ctrl) timer = setTimeout(function () { ctrl.abort(); }, 45000);
+    function stopTimer() { if (timer) { clearTimeout(timer); timer = null; } }
+
     return fetch(CFG.API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(body),
-      redirect: 'follow'
+      redirect: 'follow',
+      signal: ctrl ? ctrl.signal : undefined
     }).then(function (res) {
+      stopTimer();
       if (!res.ok) throw new Error('Server merespons dengan status ' + res.status);
       return res.json();
-    }, function () {
+    }, function (err) {
+      stopTimer();
+      if (err && err.name === 'AbortError') {
+        throw new Error('Permintaan ke server terlalu lama (timeout). Coba lagi.');
+      }
       throw new Error('Tidak dapat menghubungi server. Periksa koneksi internet dan URL API.');
     }).then(function (json) {
       if (!json || json.ok !== true) {
@@ -492,20 +503,48 @@
     });
   }
 
-  /** Mengambil HTML seluruh raport pada daftar nilai (urut), dipakai cetak & unduh PDF. */
+  /** Menyusun HTML seluruh raport pada daftar nilai.
+      Hanya 2 permintaan ke server (semua nilai + data siswa) agar tidak
+      menggantung, bukan satu permintaan berurutan untuk tiap siswa. */
   function ambilSemuaRaport() {
-    var hasil = [];
-    var chain = Promise.resolve();
-    nilaiRows.forEach(function (r) {
-      chain = chain.then(function () {
-        return api('raportSiswa', {
-          nis: r.nis,
+    return Promise.all([
+      api('listNilai', { tahun_ajaran: state.filter.tahun, semester: state.filter.semester }),
+      api('listSiswa')
+    ]).then(function (res) {
+      var nilaiSemua = res[0] || [];
+      var siswa = res[1] || [];
+
+      var siswaMap = {};
+      siswa.forEach(function (s) { siswaMap[String(s.nis)] = s; });
+
+      var nilaiBySiswa = {};
+      nilaiSemua.forEach(function (n) {
+        if (!n.predikat) return;
+        var nis = String(n.nis);
+        (nilaiBySiswa[nis] = nilaiBySiswa[nis] || []).push({
+          kode_ekstra: n.kode_ekstra,
+          nama_ekstra: n.nama_ekstra,
+          predikat: n.predikat,
+          deskripsi: n.deskripsi
+        });
+      });
+
+      return nilaiRows.map(function (r) {
+        var s = siswaMap[String(r.nis)] || {};
+        return buildRaportHtml({
+          siswa: {
+            nis: String(r.nis),
+            nisn: s.nisn || '',
+            nama: s.nama || r.nama,
+            kelas: s.kelas || r.kelas || ''
+          },
+          settings: state.settings || {},
           tahun_ajaran: state.filter.tahun,
-          semester: state.filter.semester
-        }).then(function (data) { hasil.push(buildRaportHtml(data)); });
+          semester: state.filter.semester,
+          nilai: nilaiBySiswa[String(r.nis)] || []
+        });
       });
     });
-    return chain.then(function () { return hasil; });
   }
 
   function cetakSemua() {
