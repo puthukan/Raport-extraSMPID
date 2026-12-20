@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raport Ekstrakurikuler</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ================= HALAMAN LOGIN ================= -->
+<section id="view-login" class="login-wrap">
+  <form class="login-card" id="loginForm" autocomplete="on">
+    <div class="brand">
+      <div class="brand-logo">RE</div>
+      <h1 id="loginTitle">Raport Ekstrakurikuler</h1>
+      <p class="muted small" id="loginSub">Silakan masuk untuk melanjutkan</p>
+    </div>
+    <label class="field">
+      <span>Username</span>
+      <input type="text" id="loginUser" autocomplete="username" required>
+    </label>
+    <label class="field">
+      <span>Password</span>
+      <input type="password" id="loginPass" autocomplete="current-password" required>
+    </label>
+    <button class="btn primary block" type="submit" id="loginBtn">Masuk</button>
+    <p class="login-msg" id="loginMsg"></p>
+  </form>
+</section>
+
+<!-- ================= APLIKASI ================= -->
+<div id="view-app" hidden>
+  <header class="topbar">
+    <button class="btn ghost icon" id="menuBtn" title="Menu">&#9776;</button>
+    <div class="topbar-title">
+      <strong id="topSchool">Raport Ekstrakurikuler</strong>
+      <span class="muted small" id="topYear"></span>
+    </div>
+    <div class="topbar-user">
+      <span id="topUser" class="pill"></span>
+      <button class="btn ghost small" id="logoutBtn">Keluar</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" id="sidebar">
+      <nav id="nav"></nav>
+    </aside>
+    <main class="content" id="content"></main>
+  </div>
+</div>
+
+<!-- Area cetak raport (disembunyikan di layar, tampil saat print) -->
+<div id="printArea" class="print-area"></div>
+
+<div id="modalBack" class="modal-back" hidden>
+  <div class="modal" id="modalBox"></div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

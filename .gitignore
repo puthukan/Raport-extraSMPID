@@ -1,0 +1,17 @@
+# --- OS / editor ---
+Thumbs.db
+desktop.ini
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# --- Paket share HTML (hasil generate, tidak perlu di-commit) ---
+.trae-html-share-packages/
+
+# --- Konfigurasi clasp (Apps Script lokal) ---
+.clasp.json
+
+# --- Log / cache ---
+*.log
+node_modules/
