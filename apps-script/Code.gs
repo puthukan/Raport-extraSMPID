@@ -30,7 +30,7 @@ var SHEET = {
 };
 
 var HEADERS = {
-  Users: ['username', 'password', 'nama', 'role', 'ekstra', 'aktif'],
+  Users: ['username', 'password', 'nama', 'role', 'ekstra', 'aktif', 'kelas'],
   Ekstrakurikuler: ['kode', 'nama', 'pembina_username', 'deskripsi', 'aktif'],
   Siswa: ['nis', 'nisn', 'nama', 'kelas', 'jenis_kelamin', 'aktif'],
   Anggota: ['id', 'nis', 'kode_ekstra', 'tahun_ajaran'],
@@ -90,15 +90,16 @@ function handle_(req) {
     case 'bootstrap':   return ok_(bootstrap_(user));
 
     /* --- baca data --- */
-    case 'listSiswa':   return ok_(listSiswa_(p));
+    case 'listSiswa':   return ok_(listSiswa_(user, p));
     case 'listEkstra':  return ok_(listEkstra_(user, p));
     case 'listAnggota': return ok_(listAnggota_(user, p));
     case 'listNilai':   return ok_(listNilai_(user, p));
     case 'raportSiswa': return raportSiswa_(user, p);
 
     /* --- tulis data (pembina & admin) --- */
-    case 'saveNilai':    return saveNilai_(user, p);
-    case 'saveAnggota':  return saveAnggota_(user, p);
+    case 'saveNilai':     return saveNilai_(user, p);
+    case 'saveAnggota':   return saveAnggota_(user, p);
+    case 'daftarMassal':  return daftarMassal_(user, p);
 
     /* --- khusus admin --- */
     case 'listUsers':    return admin_(user) || ok_(listUsers_());
@@ -136,7 +137,8 @@ function login_(p) {
     username: String(found.username).trim().toLowerCase(),
     nama: String(found.nama),
     role: String(found.role || 'pembina').trim().toLowerCase(),
-    ekstra: normalizeKode_(found.ekstra)
+    ekstra: normalizeKode_(found.ekstra),
+    kelas: normalizeKode_(found.kelas)
   };
 
   var token = Utilities.getUuid();
@@ -172,6 +174,20 @@ function bolehAkses_(user, kode) {
   return allowed.indexOf(String(kode).trim().toUpperCase()) >= 0;
 }
 
+/** null = akses semua kelas (admin); array = daftar kelas/rombel yang diampu */
+function allowedKelas_(user) {
+  if (user.role === 'admin') return null;
+  return normalizeList_(user.kelas);
+}
+
+function bolehKelas_(user, kelas) {
+  var allowed = allowedKelas_(user);
+  if (allowed === null) return true;
+  var k = String(kelas == null ? '' : kelas).trim().toUpperCase();
+  if (!k) return false;
+  return allowed.indexOf(k) >= 0;
+}
+
 /* ------------------------------ Bootstrap -------------------------------- */
 function bootstrap_(user) {
   var settings = getSettings_();
@@ -181,7 +197,9 @@ function bootstrap_(user) {
   var kelas = [];
   siswa.forEach(function (s) {
     var k = String(s.kelas || '').trim();
-    if (k && kelas.indexOf(k) < 0) kelas.push(k);
+    if (!k || kelas.indexOf(k) >= 0) return;
+    if (!bolehKelas_(user, k)) return;   // guru hanya melihat rombel yang diampu
+    kelas.push(k);
   });
   kelas.sort(function (a, b) { return a.localeCompare(b, 'id', { numeric: true }); });
 
@@ -189,7 +207,7 @@ function bootstrap_(user) {
 }
 
 /* ------------------------------- Pembacaan ------------------------------- */
-function listSiswa_(p) {
+function listSiswa_(user, p) {
   var onlyActive = !(p && p.semua === true);
   return readTable_(SHEET.SISWA).map(function (s) {
     return {
@@ -200,15 +218,28 @@ function listSiswa_(p) {
       jenis_kelamin: String(s.jenis_kelamin || ''),
       aktif: isTrue_(s.aktif)
     };
-  }).filter(function (s) { return !onlyActive || s.aktif; })
-    .sort(function (a, b) { return (a.kelas + a.nama).localeCompare(b.kelas + b.nama, 'id'); });
+  }).filter(function (s) {
+    if (onlyActive && !s.aktif) return false;
+    return bolehKelas_(user, s.kelas);
+  }).sort(function (a, b) { return (a.kelas + a.nama).localeCompare(b.kelas + b.nama, 'id'); });
 }
 
 function listEkstra_(user, p) {
   var onlyActive = !(p && p.semua === true);
-  var users = readTable_(SHEET.USERS);
-  var namaUser = {};
-  users.forEach(function (u) { namaUser[String(u.username).trim().toLowerCase()] = String(u.nama); });
+
+  // Pembina diambil dari sheet Users (satu guru bisa membina beberapa ekstra & beberapa rombel),
+  // sehingga satu ekstrakurikuler dapat memiliki lebih dari satu pembina.
+  var pembinaByKode = {};
+  readTable_(SHEET.USERS).forEach(function (u) {
+    var username = String(u.username).trim().toLowerCase();
+    var nama = String(u.nama || '');
+    var kelas = normalizeList_(u.kelas).join(', ');
+    if (!nama) return;
+    normalizeList_(u.ekstra).forEach(function (k) {
+      if (!pembinaByKode[k]) pembinaByKode[k] = [];
+      pembinaByKode[k].push({ username: username, nama: nama, kelas: kelas });
+    });
+  });
 
   var allowed = allowedEkstra_(user);
   return readTable_(SHEET.EKSTRA).map(function (e) {
@@ -216,8 +247,7 @@ function listEkstra_(user, p) {
     return {
       kode: kode,
       nama: String(e.nama || ''),
-      pembina_username: String(e.pembina_username || '').trim().toLowerCase(),
-      pembina_nama: namaUser[String(e.pembina_username || '').trim().toLowerCase()] || '',
+      pembina: pembinaByKode[kode] || [],
       deskripsi: String(e.deskripsi || ''),
       aktif: isTrue_(e.aktif)
     };
@@ -233,11 +263,14 @@ function listAnggota_(user, p) {
   var tahun = String(p.tahun_ajaran || '').trim();
   if (kode && !bolehAkses_(user, kode)) return [];
 
+  var kelasSiswa = mapKelasSiswa_();
+
   return readTable_(SHEET.ANGGOTA).filter(function (a) {
     var k = String(a.kode_ekstra).trim().toUpperCase();
     if (kode && k !== kode) return false;
     if (tahun && String(a.tahun_ajaran).trim() !== tahun) return false;
-    return bolehAkses_(user, k);
+    if (!bolehAkses_(user, k)) return false;
+    return bolehKelas_(user, kelasSiswa[String(a.nis).trim()]);
   }).map(function (a) {
     return { nis: String(a.nis), kode_ekstra: String(a.kode_ekstra).trim().toUpperCase(), tahun_ajaran: String(a.tahun_ajaran) };
   });
@@ -248,16 +281,19 @@ function listNilai_(user, p) {
   var tahun = String(p.tahun_ajaran || '').trim();
   var semester = String(p.semester || '').trim();
 
-  var siswa = {}, ekstra = {};
+  var siswa = {};
   readTable_(SHEET.SISWA).forEach(function (s) { siswa[String(s.nis)] = String(s.nama || ''); });
+  var ekstra = {};
   readTable_(SHEET.EKSTRA).forEach(function (e) { ekstra[String(e.kode).trim().toUpperCase()] = String(e.nama || ''); });
+  var kelasSiswa = mapKelasSiswa_();
 
   return readTable_(SHEET.NILAI).filter(function (n) {
     var k = String(n.kode_ekstra).trim().toUpperCase();
     if (kode && k !== kode) return false;
     if (tahun && String(n.tahun_ajaran).trim() !== tahun) return false;
     if (semester && String(n.semester).trim() !== semester) return false;
-    return bolehAkses_(user, k);
+    if (!bolehAkses_(user, k)) return false;
+    return bolehKelas_(user, kelasSiswa[String(n.nis).trim()]);
   }).map(function (n) {
     var k = String(n.kode_ekstra).trim().toUpperCase();
     return {
@@ -283,6 +319,7 @@ function raportSiswa_(user, p) {
   var s = null;
   readTable_(SHEET.SISWA).forEach(function (row) { if (String(row.nis) === nis) s = row; });
   if (!s) return fail_('Siswa dengan NIS ' + nis + ' tidak ditemukan.', 'NOTFOUND');
+  if (!bolehKelas_(user, s.kelas)) return fail_('Anda tidak berhak mengakses raport siswa kelas ' + String(s.kelas || '-') + '.', 'FORBIDDEN');
 
   var ekstraNama = {};
   readTable_(SHEET.EKSTRA).forEach(function (e) { ekstraNama[String(e.kode).trim().toUpperCase()] = String(e.nama || ''); });
@@ -327,7 +364,8 @@ function saveNilai_(user, p) {
     rows.forEach(function (r) { map[String(r.id)] = r.__row; });
 
     var nisValid = {};
-    readTable_(SHEET.SISWA).forEach(function (s) { nisValid[String(s.nis)] = true; });
+    readTable_(SHEET.SISWA).forEach(function (s) { nisValid[String(s.nis).trim()] = true; });
+    var kelasSiswa = mapKelasSiswa_();
 
     var saved = 0;
     var toDelete = [];
@@ -342,6 +380,7 @@ function saveNilai_(user, p) {
 
       if (!nis || !kode || !tahun || !semester) return;
       if (!nisValid[nis]) throw new Error('NIS ' + nis + ' tidak terdaftar pada data siswa.');
+      if (!bolehKelas_(user, kelasSiswa[nis])) throw new Error('Anda tidak berhak menilai siswa kelas ' + (kelasSiswa[nis] || '-') + '.');
       if (!bolehAkses_(user, kode)) throw new Error('Anda tidak berhak menilai ekstrakurikuler ' + kode + '.');
       if (predikat && PREDIKAT_VALID.indexOf(predikat) < 0) throw new Error('Predikat tidak valid: ' + predikat + '.');
 
@@ -382,15 +421,29 @@ function saveAnggota_(user, p) {
   if (!kode || !tahun) return fail_('Ekstrakurikuler dan tahun ajaran wajib diisi.', 'VALID');
   if (!bolehAkses_(user, kode)) return fail_('Anda tidak berhak mengubah anggota ekstrakurikuler ini.', 'FORBIDDEN');
 
+  var kelasSiswa = mapKelasSiswa_();
+  var semuaKelas = allowedKelas_(user) === null;
+
+  // Guru hanya boleh mengelola siswa pada rombel yang diampu.
+  if (!semuaKelas) {
+    for (var j = 0; j < nisList.length; j++) {
+      if (!bolehKelas_(user, kelasSiswa[nisList[j]])) {
+        return fail_('Siswa dengan NIS ' + nisList[j] + ' berada di luar rombel yang Anda ampu.', 'FORBIDDEN');
+      }
+    }
+  }
+
   var lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     var rows = readTable_(SHEET.ANGGOTA);
     var hapus = [];
     rows.forEach(function (a) {
-      if (String(a.kode_ekstra).trim().toUpperCase() === kode && String(a.tahun_ajaran).trim() === tahun) {
-        hapus.push(a.__row);
-      }
+      if (String(a.kode_ekstra).trim().toUpperCase() !== kode) return;
+      if (String(a.tahun_ajaran).trim() !== tahun) return;
+      // Guru hanya mengganti keanggotaan siswa rombelnya; rombel lain dibiarkan utuh.
+      if (!semuaKelas && !bolehKelas_(user, kelasSiswa[String(a.nis).trim()])) return;
+      hapus.push(a.__row);
     });
     if (hapus.length) deleteRows_(SHEET.ANGGOTA, hapus);
 
@@ -409,6 +462,57 @@ function saveAnggota_(user, p) {
   }
 }
 
+/**
+ * Mendaftarkan seluruh siswa aktif pada satu rombel (kelas) ke beberapa
+ * ekstrakurikuler sekaligus. Baris yang sudah ada dilewati (tidak diduplikasi).
+ */
+function daftarMassal_(user, p) {
+  var kelas = String(p.kelas || '').trim();
+  var tahun = String(p.tahun_ajaran || '').trim();
+  var kodeList = (p.kode_list || []).map(function (k) { return String(k).trim().toUpperCase(); }).filter(String);
+
+  if (!kelas || !tahun || !kodeList.length) {
+    return fail_('Kelas, tahun ajaran, dan minimal satu ekstrakurikuler wajib dipilih.', 'VALID');
+  }
+  if (!bolehKelas_(user, kelas)) return fail_('Anda tidak berhak mengubah data kelas ' + kelas + '.', 'FORBIDDEN');
+  for (var i = 0; i < kodeList.length; i++) {
+    if (!bolehAkses_(user, kodeList[i])) return fail_('Anda tidak berhak mengubah ekstrakurikuler ' + kodeList[i] + '.', 'FORBIDDEN');
+  }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var kelasKunci = kelas.toUpperCase();
+    var nisKelas = [];
+    readTable_(SHEET.SISWA).forEach(function (s) {
+      if (!isTrue_(s.aktif)) return;
+      if (String(s.kelas || '').trim().toUpperCase() !== kelasKunci) return;
+      nisKelas.push(String(s.nis).trim());
+    });
+    if (!nisKelas.length) return fail_('Tidak ada siswa aktif di kelas ' + kelas + '.', 'NOTFOUND');
+
+    var sudahAda = {};
+    readTable_(SHEET.ANGGOTA).forEach(function (a) {
+      sudahAda[String(a.nis).trim() + '|' + String(a.kode_ekstra).trim().toUpperCase() + '|' + String(a.tahun_ajaran).trim()] = true;
+    });
+
+    var ditambah = 0;
+    kodeList.forEach(function (kode) {
+      nisKelas.forEach(function (nis) {
+        var id = nis + '|' + kode + '|' + tahun;
+        if (sudahAda[id]) return;
+        appendRow_(SHEET.ANGGOTA, { id: id, nis: nis, kode_ekstra: kode, tahun_ajaran: tahun });
+        sudahAda[id] = true;
+        ditambah++;
+      });
+    });
+
+    return ok_({ kelas: kelas, siswa: nisKelas.length, ekstra: kodeList.length, ditambah: ditambah });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function listUsers_() {
   return readTable_(SHEET.USERS).map(function (u) {
     return {
@@ -416,6 +520,7 @@ function listUsers_() {
       nama: String(u.nama || ''),
       role: String(u.role || 'pembina').trim().toLowerCase(),
       ekstra: String(u.ekstra || ''),
+      kelas: String(u.kelas || ''),
       aktif: isTrue_(u.aktif)
     };
   });
@@ -439,6 +544,7 @@ function saveUser_(user, p) {
       nama: nama,
       role: String(d.role || 'pembina').trim().toLowerCase(),
       ekstra: normalizeKode_(d.ekstra),
+      kelas: normalizeKode_(d.kelas),
       aktif: d.aktif === true
     };
     if (String(d.password || '').length) payload.password = String(d.password);
@@ -450,7 +556,8 @@ function saveUser_(user, p) {
       nama: nama,
       role: String(d.role || 'pembina').trim().toLowerCase(),
       ekstra: normalizeKode_(d.ekstra),
-      aktif: d.aktif === true
+      aktif: d.aktif === true,
+      kelas: normalizeKode_(d.kelas)
     });
   }
   return ok_(true);
@@ -563,13 +670,12 @@ function saveEkstra_(p) {
 
   var payload = {
     nama: String(d.nama || '').trim(),
-    pembina_username: String(d.pembina_username || '').trim().toLowerCase(),
     deskripsi: String(d.deskripsi || '').trim(),
     aktif: d.aktif === true
   };
 
   if (target) updateRow_(SHEET.EKSTRA, target.__row, payload);
-  else appendRow_(SHEET.EKSTRA, { kode: kode, nama: payload.nama, pembina_username: payload.pembina_username, deskripsi: payload.deskripsi, aktif: payload.aktif });
+  else appendRow_(SHEET.EKSTRA, { kode: kode, nama: payload.nama, deskripsi: payload.deskripsi, aktif: payload.aktif });
 
   return ok_(true);
 }
@@ -644,6 +750,25 @@ function getSheet_(name) {
   return sh;
 }
 
+/** Menyesuaikan baris judul (header) dengan daftar kolom terbaru, termasuk
+ *  penambahan kolom baru pada spreadsheet yang sudah pernah dibuat. */
+function ensureHeaders_(name) {
+  var sh = getSheet_(name);
+  var headers = HEADERS[name];
+  var current = sh.getLastRow() === 0 ? [] : sh.getRange(1, 1, 1, headers.length).getValues()[0];
+
+  var sama = current.length === headers.length;
+  if (sama) {
+    for (var i = 0; i < headers.length; i++) {
+      if (String(current[i]) !== headers[i]) { sama = false; break; }
+    }
+  }
+  if (!sama) {
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+}
+
 function readTable_(name) {
   var sh = getSheet_(name);
   var headers = HEADERS[name];
@@ -694,12 +819,24 @@ function isTrue_(v) {
   return ['true', '1', 'ya', 'yes', 'y', 'aktif'].indexOf(s) >= 0;
 }
 
-function normalizeKode_(v) {
+function normalizeList_(v) {
   return String(v == null ? '' : v)
     .split(',')
     .map(function (x) { return x.trim().toUpperCase(); })
-    .filter(String)
-    .join(',');
+    .filter(String);
+}
+
+function normalizeKode_(v) {
+  return normalizeList_(v).join(',');
+}
+
+/** Peta NIS -> kelas, dipakai untuk membatasi akses guru per rombel. */
+function mapKelasSiswa_() {
+  var out = {};
+  readTable_(SHEET.SISWA).forEach(function (s) {
+    out[String(s.nis).trim()] = String(s.kelas || '');
+  });
+  return out;
 }
 
 /* --------------------------------- Setup -------------------------------- */
@@ -710,7 +847,7 @@ function normalizeKode_(v) {
 function setup() {
   var ss = getSS_();
 
-  Object.keys(HEADERS).forEach(function (name) { getSheet_(name); });
+  Object.keys(HEADERS).forEach(function (name) { ensureHeaders_(name); });
 
   var s1 = ss.getSheetByName('Sheet1');
   if (s1 && ss.getSheets().length > 1) ss.deleteSheet(s1);

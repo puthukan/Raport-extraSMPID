@@ -274,6 +274,10 @@
           (state.user.role === 'admin' ? 'Tambahkan pada menu <b>Ekstrakurikuler</b> terlebih dahulu.' : 'Hubungi administrator.') +
           '</div></div>';
       }
+      if (state.user.role !== 'admin' && !state.kelas.length) {
+        return '<div class="panel"><div class="empty">Akun Anda belum diberi <b>Kelas / Rombel</b>.<br>' +
+          'Hubungi administrator untuk mengatur kelas yang Anda ampu pada menu <b>Guru Pembina</b>.</div></div>';
+      }
       return '' +
         '<div class="panel">' +
         '<div class="panel-head"><h2>Input Nilai Ekstrakurikuler</h2>' +
@@ -668,8 +672,11 @@
       var html = '<table class="data"><thead><tr><th class="num">No</th><th>Kode</th><th>Nama</th>' +
         '<th>Guru Pembina</th><th>Status</th><th class="act">Aksi</th></tr></thead><tbody>';
       data.forEach(function (e, i) {
+        var pembina = (e.pembina || []).map(function (p) {
+          return p.nama + (p.kelas ? ' (' + p.kelas + ')' : '');
+        }).join(', ') || '-';
         html += '<tr><td class="num">' + (i + 1) + '</td><td><b>' + esc(e.kode) + '</b></td>' +
-          '<td>' + esc(e.nama) + '</td><td>' + esc(e.pembina_nama || e.pembina_username || '-') + '</td>' +
+          '<td>' + esc(e.nama) + '</td><td>' + esc(pembina) + '</td>' +
           '<td><span class="badge ' + (e.aktif ? 'on' : 'off') + '">' + (e.aktif ? 'Aktif' : 'Nonaktif') + '</span></td>' +
           '<td class="act"><button class="btn small" data-edit="' + esc(e.kode) + '">Edit</button> ' +
           '<button class="btn small danger" data-del="' + esc(e.kode) + '">Hapus</button></td></tr>';
@@ -688,41 +695,39 @@
 
   function formEkstra(e) {
     var isNew = !e;
-    e = e || { kode: '', nama: '', pembina_username: '', deskripsi: '', aktif: true };
+    e = e || { kode: '', nama: '', deskripsi: '', aktif: true, pembina: [] };
 
-    api('listUsers').then(function (users) {
-      var pembina = users.filter(function (u) { return u.role === 'pembina' || u.role === 'admin'; });
-      openModal('<h3>' + (isNew ? 'Tambah Ekstrakurikuler' : 'Edit Ekstrakurikuler') + '</h3>' +
-        '<label class="field"><span>Kode (singkat, tanpa spasi)</span><input type="text" id="mKode" value="' +
-        esc(e.kode) + '"' + (isNew ? '' : ' readonly') + ' placeholder="cth: PRAMUKA"></label>' +
-        '<label class="field"><span>Nama Ekstrakurikuler</span><input type="text" id="mNama" value="' + esc(e.nama) + '" placeholder="cth: Pramuka"></label>' +
-        '<label class="field"><span>Guru Pembina</span><select id="mPembina"><option value="">- belum ditentukan -</option>' +
-        pembina.map(function (u) {
-          return '<option value="' + esc(u.username) + '"' + (u.username === e.pembina_username ? ' selected' : '') + '>' +
-            esc(u.nama + ' (' + u.username + ')') + '</option>';
-        }).join('') + '</select></label>' +
-        '<label class="field"><span>Keterangan</span><input type="text" id="mKet" value="' + esc(e.deskripsi) + '"></label>' +
-        '<label class="checkline"><input type="checkbox" id="mAktif"' + (e.aktif ? ' checked' : '') + '> Aktif</label>' +
-        '<div class="modal-actions"><button class="btn" id="mCancel">Batal</button>' +
-        '<button class="btn primary" id="mSave">Simpan</button></div>');
+    var pembinaTxt = (e.pembina || []).map(function (p) {
+      return p.nama + (p.kelas ? ' (' + p.kelas + ')' : '');
+    }).join(', ');
 
-      $('mCancel').addEventListener('click', closeModal);
-      $('mSave').addEventListener('click', function () {
-        var data = {
-          kode: $('mKode').value.trim().toUpperCase(),
-          nama: $('mNama').value.trim(),
-          pembina_username: $('mPembina').value,
-          deskripsi: $('mKet').value.trim(),
-          aktif: $('mAktif').checked
-        };
-        if (!data.kode || !data.nama) { toast('Kode dan Nama wajib diisi.', 'err'); return; }
-        loading($('mSave'), true, 'Menyimpan...');
-        api('saveEkstra', { ekstra: data, baru: isNew }).then(function () {
-          closeModal(); toast('Data ekstrakurikuler tersimpan.', 'ok');
-          refreshEkstra();
-        }).catch(function (err) { toast(err.message, 'err'); loading($('mSave'), false); });
-      });
-    }).catch(function (err) { toast(err.message, 'err'); });
+    openModal('<h3>' + (isNew ? 'Tambah Ekstrakurikuler' : 'Edit Ekstrakurikuler') + '</h3>' +
+      '<label class="field"><span>Kode (singkat, tanpa spasi)</span><input type="text" id="mKode" value="' +
+      esc(e.kode) + '"' + (isNew ? '' : ' readonly') + ' placeholder="cth: ASWAJA"></label>' +
+      '<label class="field"><span>Nama Ekstrakurikuler</span><input type="text" id="mNama" value="' + esc(e.nama) + '" placeholder="cth: Aswaja"></label>' +
+      '<label class="field"><span>Keterangan</span><input type="text" id="mKet" value="' + esc(e.deskripsi) + '"></label>' +
+      '<p class="muted small">Guru pembina: <b>' + (esc(pembinaTxt) || '-') + '</b><br>' +
+      'Pembina diatur pada menu <b>Guru Pembina</b> (kolom Ekstra &amp; Kelas), sehingga satu ekstrakurikuler ' +
+      'dapat dibina oleh beberapa guru dari rombel berbeda.</p>' +
+      '<label class="checkline"><input type="checkbox" id="mAktif"' + (e.aktif ? ' checked' : '') + '> Aktif</label>' +
+      '<div class="modal-actions"><button class="btn" id="mCancel">Batal</button>' +
+      '<button class="btn primary" id="mSave">Simpan</button></div>');
+
+    $('mCancel').addEventListener('click', closeModal);
+    $('mSave').addEventListener('click', function () {
+      var data = {
+        kode: $('mKode').value.trim().toUpperCase(),
+        nama: $('mNama').value.trim(),
+        deskripsi: $('mKet').value.trim(),
+        aktif: $('mAktif').checked
+      };
+      if (!data.kode || !data.nama) { toast('Kode dan Nama wajib diisi.', 'err'); return; }
+      loading($('mSave'), true, 'Menyimpan...');
+      api('saveEkstra', { ekstra: data, baru: isNew }).then(function () {
+        closeModal(); toast('Data ekstrakurikuler tersimpan.', 'ok');
+        refreshEkstra();
+      }).catch(function (err) { toast(err.message, 'err'); loading($('mSave'), false); });
+    });
   }
 
   function hapusEkstra(kode) {
@@ -751,13 +756,14 @@
       if (!data.length) { $('tblWrap').innerHTML = '<div class="empty">Belum ada akun.</div>'; return; }
 
       var html = '<table class="data"><thead><tr><th class="num">No</th><th>Username</th><th>Nama</th>' +
-        '<th>Peran</th><th>Ekstra yang Dibina</th><th>Status</th><th class="act">Aksi</th></tr></thead><tbody>';
+        '<th>Peran</th><th>Ekstra yang Dibina</th><th>Kelas / Rombel</th><th>Status</th><th class="act">Aksi</th></tr></thead><tbody>';
       data.forEach(function (u, i) {
         html += '<tr><td class="num">' + (i + 1) + '</td><td><b>' + esc(u.username) + '</b></td>' +
           '<td>' + esc(u.nama) + '</td>' +
           '<td><span class="badge ' + (u.role === 'admin' ? 'admin' : 'pembina') + '">' +
           (u.role === 'admin' ? 'Administrator' : 'Guru Pembina') + '</span></td>' +
           '<td>' + esc(u.ekstra || '-') + '</td>' +
+          '<td>' + esc(u.kelas || (u.role === 'admin' ? 'semua kelas' : '-')) + '</td>' +
           '<td><span class="badge ' + (u.aktif ? 'on' : 'off') + '">' + (u.aktif ? 'Aktif' : 'Nonaktif') + '</span></td>' +
           '<td class="act"><button class="btn small" data-edit="' + esc(u.username) + '">Edit</button> ' +
           '<button class="btn small danger" data-del="' + esc(u.username) + '">Hapus</button></td></tr>';
@@ -776,10 +782,14 @@
 
   function formUser(u) {
     var isNew = !u;
-    u = u || { username: '', nama: '', role: 'pembina', ekstra: '', aktif: true };
+    u = u || { username: '', nama: '', role: 'pembina', ekstra: '', kelas: '', aktif: true };
 
     var cekEkstra = state.ekstra.map(function (e) { return e.kode; });
     var dipilih = String(u.ekstra || '').split(',').map(function (x) { return x.trim().toUpperCase(); });
+
+    var cekKelas = state.kelas.slice();
+    var dipilihKelas = String(u.kelas || '').split(',').map(function (x) { return x.trim().toUpperCase(); })
+      .filter(function (k) { return cekKelas.indexOf(k) >= 0; });
 
     openModal('<h3>' + (isNew ? 'Tambah Akun' : 'Edit Akun') + '</h3>' +
       '<label class="field"><span>Username</span><input type="text" id="mUser" value="' + esc(u.username) + '"' +
@@ -798,6 +808,16 @@
         }).join('')
         : '<p class="muted small">Belum ada data ekstrakurikuler.</p>') +
       '</label>' +
+      '<label class="field"><span>Kelas / Rombel yang Diampu</span>' +
+      (cekKelas.length
+        ? cekKelas.map(function (k) {
+          return '<label class="checkline"><input type="checkbox" class="mKelas" value="' + esc(k) + '"' +
+            (dipilihKelas.indexOf(k) >= 0 ? ' checked' : '') + '> ' + esc(k) + '</label>';
+        }).join('') +
+          '<p class="muted small">Guru hanya dapat melihat &amp; menilai siswa pada kelas yang dicentang. ' +
+          'Kosongkan untuk akun Administrator (akses semua kelas).</p>'
+        : '<p class="muted small">Belum ada data kelas. Isi dahulu kolom Kelas pada menu Data Siswa.</p>') +
+      '</label>' +
       '<label class="checkline"><input type="checkbox" id="mAktif"' + (u.aktif ? ' checked' : '') + '> Akun aktif</label>' +
       '<div class="modal-actions"><button class="btn" id="mCancel">Batal</button>' +
       '<button class="btn primary" id="mSave">Simpan</button></div>');
@@ -806,6 +826,8 @@
     $('mSave').addEventListener('click', function () {
       var ekstra = [];
       document.querySelectorAll('.mEkstra:checked').forEach(function (c) { ekstra.push(c.value); });
+      var kelas = [];
+      document.querySelectorAll('.mKelas:checked').forEach(function (c) { kelas.push(c.value); });
 
       var data = {
         username: $('mUser').value.trim().toLowerCase(),
@@ -813,6 +835,7 @@
         nama: $('mNama').value.trim(),
         role: $('mRole').value,
         ekstra: ekstra.join(','),
+        kelas: kelas.join(','),
         aktif: $('mAktif').checked
       };
       if (!data.username || !data.nama) { toast('Username dan Nama wajib diisi.', 'err'); return; }
@@ -841,7 +864,10 @@
       }
       return '<div class="panel">' +
         '<div class="panel-head"><h2>Anggota Ekstrakurikuler</h2>' +
-        '<button class="btn ok" id="btnSaveAnggota">Simpan Keanggotaan</button></div>' +
+        '<div class="toolbar">' +
+        '<button class="btn" id="btnMassal">Daftarkan Massal per Rombel</button>' +
+        '<button class="btn ok" id="btnSaveAnggota">Simpan Keanggotaan</button>' +
+        '</div></div>' +
         '<div class="panel-body">' + filterBar() + '</div>' +
         '<div class="panel-body">' +
         '<label class="field"><span>Pencarian Siswa</span>' +
@@ -853,11 +879,55 @@
     after: function () {
       if (!state.ekstra.length) return;
       $('btnMuat').addEventListener('click', function () { readFilter(); loadAnggota(); });
+      $('btnMassal').addEventListener('click', formMassalAnggota);
       $('btnSaveAnggota').addEventListener('click', saveAnggota);
       $('qAnggota').addEventListener('input', renderAnggota);
       loadAnggota();
     }
   };
+
+  /** Mendaftarkan seluruh siswa aktif satu rombel ke beberapa ekstrakurikuler sekaligus. */
+  function formMassalAnggota() {
+    if (!state.kelas.length) {
+      toast('Belum ada data kelas. Isi dahulu kolom Kelas pada menu Data Siswa.', 'err');
+      return;
+    }
+
+    openModal('<h3>Daftarkan Massal per Rombel</h3>' +
+      '<p class="muted small">Seluruh siswa <b>aktif</b> pada kelas yang dipilih akan didaftarkan ke ' +
+      'ekstrakurikuler tercentang. Keanggotaan yang sudah ada tidak diduplikasi.</p>' +
+      '<label class="field"><span>Kelas / Rombel</span><select id="mBulkKelas">' +
+      state.kelas.map(function (k) {
+        return '<option value="' + esc(k) + '">' + esc(k) + '</option>';
+      }).join('') + '</select></label>' +
+      '<label class="field"><span>Ekstrakurikuler</span>' +
+      state.ekstra.map(function (e) {
+        return '<label class="checkline"><input type="checkbox" class="mBulkEkstra" value="' + esc(e.kode) + '" checked> ' +
+          esc(e.kode + ' - ' + e.nama) + '</label>';
+      }).join('') +
+      '</label>' +
+      '<label class="field"><span>Tahun Ajaran</span><input type="text" id="mBulkTahun" value="' + esc(state.filter.tahun) + '"></label>' +
+      '<div class="modal-actions"><button class="btn" id="mCancel">Batal</button>' +
+      '<button class="btn primary" id="mSave">Daftarkan</button></div>');
+
+    $('mCancel').addEventListener('click', closeModal);
+    $('mSave').addEventListener('click', function () {
+      var kodeList = [];
+      document.querySelectorAll('.mBulkEkstra:checked').forEach(function (c) { kodeList.push(c.value); });
+      if (!kodeList.length) { toast('Pilih minimal satu ekstrakurikuler.', 'err'); return; }
+
+      loading($('mSave'), true, 'Memproses...');
+      api('daftarMassal', {
+        kelas: $('mBulkKelas').value,
+        kode_list: kodeList,
+        tahun_ajaran: $('mBulkTahun').value.trim() || CFG.TAHUN_AJARAN
+      }).then(function (r) {
+        closeModal();
+        toast(r.ditambah + ' keanggotaan ditambahkan (' + r.siswa + ' siswa \u00D7 ' + r.ekstra + ' ekstra).', 'ok');
+        loadAnggota();
+      }).catch(function (err) { toast(err.message, 'err'); loading($('mSave'), false); });
+    });
+  }
 
   var anggotaData = { siswa: [], terpilih: {} };
 

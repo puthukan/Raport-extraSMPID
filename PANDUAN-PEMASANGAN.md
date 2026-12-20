@@ -63,6 +63,10 @@ Total ada **7 langkah besar**. Kerjakan berurutan.
 
 Fungsi `setup` akan membuat semua sheet (Users, Siswa, Ekstrakurikuler, Anggota, Nilai, Settings), akun admin awal, dan 3 contoh ekstrakurikuler.
 
+> Jika Anda **sudah pernah** menjalankan `setup` dan baru memperbarui `Code.gs`,
+> jalankan `setup` **sekali lagi**. Aman — fungsi ini menambahkan kolom baru yang
+> belum ada (mis. kolom **kelas** pada sheet Users) tanpa menghapus data Anda.
+
 1. Di jendela Apps Script, lihat bagian atas. Di sebelah ikon ▶ ada dropdown kecil bertuliskan `myFunction` (atau nama fungsi lain).
 2. Klik dropdown itu, pilih **`setup`**.
 3. Klik tombol **▶ Run**.
@@ -173,6 +177,22 @@ Jika muncul halaman **login "Raport Ekstrakurikuler"** berarti website sudah jad
 
 # BAGIAN C — CARA PAKAI APLIKASI
 
+## Sesuaikan dengan struktur sekolah Anda
+
+Contoh di sekolah: SMP dengan setiap kelas punya **3 rombel** (mis. `7A`, `7B`, `7C`),
+setiap rombel diampu **1 guru**, dan setiap rombel mengikuti **4 ekstrakurikuler**:
+**Aswaja, Fiqih, Tajwid, BTQ**.
+
+| Kebutuhan | Dilakukan di menu |
+|---|---|
+| Menandai rombel siswa | **Data Siswa** → kolom **Kelas** diisi `7A`/`7B`/`7C` (bisa lewat **Import Massal**) |
+| Membuat 4 ekstrakurikuler | **Ekstrakurikuler** → **+ Tambah Ekstra** (kode: `ASWAJA`, `FIQIH`, `TAJWID`, `BTQ`) |
+| Mengikat guru ke 1 rombel | **Guru Pembina** → centang **Kelas / Rombel yang Diampu** + ekstra yang dibina |
+| Mendaftarkan seisi rombel ke 4 ekstra sekaligus | **Anggota Ekstra** → **Daftarkan Massal per Rombel** |
+
+> Guru hanya bisa melihat & menilai siswa pada rombel yang diampu. Admin bisa semua.
+> Bila akun guru menampilkan "Akun Anda belum diberi Kelas / Rombel", atur di menu **Guru Pembina**.
+
 ## Login pertama kali
 
 - **Username:** `admin`
@@ -182,10 +202,10 @@ Jika muncul halaman **login "Raport Ekstrakurikuler"** berarti website sudah jad
 
 1. **Ganti password admin**: menu **Guru Pembina** → pada baris `admin` klik **Edit** → isi password baru → **Simpan**.
 2. **Isi data sekolah**: menu **Pengaturan** → isi nama sekolah, alamat, kepala sekolah, NIP, tahun ajaran, semester → **Simpan Pengaturan**.
-3. **Tambahkan Siswa**: menu **Data Siswa** → **+ Tambah Siswa** (satu per satu) **atau** **Import Massal** (tempel dari Excel dengan urutan: `NIS, NISN, Nama, Kelas, L/P`).
-4. **Buat akun guru pembina**: menu **Guru Pembina** → **+ Tambah Akun** → isi username, password, nama, dan centang ekstra yang dibina.
-5. **Atur ekstrakurikuler**: menu **Ekstrakurikuler** → sesuaikan nama & tentukan guru pembinanya.
-6. **Daftarkan anggota**: menu **Anggota Ekstra** → pilih ekstrakurikuler + tahun ajaran → centang siswa yang ikut → **Simpan Keanggotaan**.
+3. **Tambahkan Siswa**: menu **Data Siswa** → **+ Tambah Siswa** (satu per satu) **atau** **Import Massal** (tempel dari Excel dengan urutan: `NIS, NISN, Nama, Kelas, L/P`). Isi kolom **Kelas** dengan **rombel**, mis. `7A`, `7B`, `7C`.
+4. **Buat ekstrakurikuler**: menu **Ekstrakurikuler** → **+ Tambah Ekstra** — mis. `ASWAJA`, `FIQIH`, `TAJWID`, `BTQ`.
+5. **Buat akun guru pembina**: menu **Guru Pembina** → **+ Tambah Akun** → isi username, password, nama, centang **Kelas / Rombel yang Diampu** (mis. `7A`) dan centang ekstra yang dibina.
+6. **Daftarkan anggota**: menu **Anggota Ekstra** → klik **Daftarkan Massal per Rombel** → pilih rombel (mis. `7A`) → centang 4 ekstra → **Daftarkan** (seluruh siswa rombel langsung terdaftar). Untuk penyesuaian satu-satu, pakai centang manual lalu **Simpan Keanggotaan**.
 7. **Input nilai**: menu **Input Nilai** → pilih ekstrakurikuler, kelas, semester, tahun ajaran → **Muat Data** → isi Predikat & Deskripsi → **Simpan Semua**.
 8. **Cetak raport**: pada daftar nilai klik **Cetak** (per siswa) atau **Cetak Semua** → akan terbuka jendela print (pilih printer atau "Save as PDF").
 
@@ -198,6 +218,7 @@ Jika muncul halaman **login "Raport Ekstrakurikuler"** berarti website sudah jad
 - Ubah file (`index.html`, `app.js`, `style.css`, `config.js`) di komputer.
 - **Cara A (GitHub Desktop):** buka aplikasi → tulis ringkasan di kotak kiri bawah → klik **Commit to main** → klik **Push origin**. Website otomatis ter-update.
 - **Cara B (website GitHub):** buka file di repo → ikon pensil → edit → **Commit changes**.
+- **Khusus backend `apps-script/Code.gs`:** perubahan di GitHub **tidak** otomatis aktif. Caranya: buka Apps Script → blok & hapus isi `Code.gs` lama → tempel `Code.gs` terbaru → **Ctrl+S** → jalankan `setup` sekali → **Deploy → Manage deployments → ikon pensil → Version: New version → Deploy**.
 
 ---
 
@@ -213,6 +234,9 @@ Jika muncul halaman **login "Raport Ekstrakurikuler"** berarti website sudah jad
 | Perubahan `Code.gs` tidak berefek | **Deploy → Manage deployments → pensil → Version: New version → Deploy**. |
 | Lupa password admin | Buka Spreadsheet → sheet **Users**, lihat/cari kolom `password`. |
 | Data nilai raport tidak muncul saat cetak | Pastikan siswa sudah didaftarkan di menu **Anggota Ekstra** dan sudah ada **Predikat**-nya. |
+| Guru menilai tapi muncul "belum diberi Kelas / Rombel" | Buka **Guru Pembina** → Edit akun guru → centang **Kelas / Rombel yang Diampu** → Simpan. |
+| Kolom **kelas** belum muncul di sheet Users | Jalankan fungsi `setup` sekali lagi di Apps Script (aman, tidak menghapus data). |
+| Guru melihat siswa di luar rombelnya | Pastikan kolom **Kelas** tiap siswa sudah sesuai rombel, dan **Kelas / Rombel** guru sudah benar. |
 
 ---
 
