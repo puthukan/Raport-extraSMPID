@@ -495,19 +495,13 @@
   }
 
   /* ============================== CETAK RAPORT ========================= */
-  function buildRaportHtml(d) {
-    var st = d.settings || {};
-    var nilai = d.nilai || [];
-    var body = nilai.length ? nilai.map(function (n, i) {
-      return '<tr><td style="text-align:center">' + (i + 1) + '</td>' +
-        '<td>' + esc(n.nama_ekstra || n.kode_ekstra) + '</td>' +
-        '<td style="text-align:center">' + esc(n.nilai == null || n.nilai === '' ? '-' : n.nilai) + '</td>' +
-        '<td style="text-align:center"><b>' + esc(n.predikat || '-') + '</b></td>' +
-        '<td>' + esc(n.deskripsi || '-') + '</td></tr>';
-    }).join('') : '<tr><td colspan="5" style="text-align:center">Belum ada data nilai</td></tr>';
+  /** Tinggi area cetak A4: 297mm dikurangi margin @page 15mm atas+bawah. */
+  var PAGE_CONTENT_MM = 262;
+  function mmToPx(mm) { return mm * 96 / 25.4; }
 
-    return '<div class="raport">' +
-      '<div class="rp-head">' +
+  function rpHeadHtml(d) {
+    var st = d.settings || {};
+    return '<div class="rp-head">' +
       '<div class="rp-school">' + esc(st.nama_sekolah || '-') + '</div>' +
       '<div class="rp-addr">' + esc(st.alamat_sekolah || '') + '</div>' +
       '</div>' +
@@ -518,24 +512,126 @@
       '<tr><td class="k">Kelas</td><td class="s">:</td><td>' + esc(d.siswa.kelas) + '</td></tr>' +
       '<tr><td class="k">Tahun Ajaran</td><td class="s">:</td><td>' + esc(d.tahun_ajaran) + '</td></tr>' +
       '<tr><td class="k">Semester</td><td class="s">:</td><td>' + esc(d.semester) + '</td></tr>' +
-      '</table>' +
-      '<table class="rp-table"><thead><tr>' +
+      '</table>';
+  }
+
+  function rpRowHtml(n, i) {
+    return '<tr><td style="text-align:center">' + (i + 1) + '</td>' +
+      '<td>' + esc(n.nama_ekstra || n.kode_ekstra) + '</td>' +
+      '<td style="text-align:center">' + esc(n.nilai == null || n.nilai === '' ? '-' : n.nilai) + '</td>' +
+      '<td style="text-align:center"><b>' + esc(n.predikat || '-') + '</b></td>' +
+      '<td>' + esc(n.deskripsi || '-') + '</td></tr>';
+  }
+
+  function rpTableHtml(d, idxList) {
+    var nilai = d.nilai || [];
+    var parts = [];
+    (idxList || []).forEach(function (i) { if (nilai[i]) parts.push(rpRowHtml(nilai[i], i)); });
+    var body = parts.length ? parts.join('')
+      : '<tr><td colspan="5" style="text-align:center">Belum ada data nilai</td></tr>';
+    return '<table class="rp-table"><thead><tr>' +
       '<th style="width:40px">No</th><th style="width:160px">Muatan Lokal</th>' +
       '<th style="width:56px">Nilai</th><th style="width:80px">Predikat</th><th>Deskripsi Capaian</th>' +
-      '</tr></thead><tbody>' + body + '</tbody></table>' +
-      '<div class="rp-foot">' +
+      '</tr></thead><tbody>' + body + '</tbody></table>';
+  }
+
+  function rpFootHtml(d) {
+    var st = d.settings || {};
+    return '<div class="rp-foot">' +
       '<div class="box"><div>Mengetahui,</div><div>Orang Tua/Wali</div>' +
       '<div class="space"></div><div>................................................</div></div>' +
       '<div class="box"><div>' + esc(st.kota || '') + ', ' + esc(formatTanggalID(st.tanggal_raport)) + '</div>' +
       '<div>Kepala Sekolah</div><div class="space"></div>' +
       '<div><b><u>' + esc(st.kepala_sekolah || '................................') + '</u></b><br>' +
       'NIP. ' + esc(st.nip_kepala_sekolah || '................................') + '</div></div>' +
-      '</div>' +
-      '<div class="rp-pagefoot">' +
-      '<span>' + esc([d.siswa.nis, d.siswa.nisn || '-', d.siswa.nama].join('_')) + '</span>' +
-      '<span>Halaman ' + (d.halaman || 1) + ' dari ' + (d.total || 1) + '</span>' +
-      '</div>' +
       '</div>';
+  }
+
+  function rpPagefootHtml(d, halaman, total) {
+    return '<div class="rp-pagefoot">' +
+      '<span>' + esc([d.siswa.nis, d.siswa.nisn || '-', d.siswa.nama].join('_')) + '</span>' +
+      '<span>Halaman ' + halaman + ' dari ' + total + '</span>' +
+      '</div>';
+  }
+
+  /** Membagi baris tabel menjadi beberapa halaman berdasarkan tinggi tiap bagian.
+      Mengembalikan array: setiap elemen berisi daftar indeks baris untuk halaman tsb. */
+  function paginateRows(rowH, pageH, topH, thH, afterTableH, tableMb, pfH) {
+    var pages = [];
+    var i = 0, pageIndex = 0;
+    while (true) {
+      var top = pageIndex === 0 ? topH : 0;
+      var remH = 0;
+      for (var j = i; j < rowH.length; j++) remH += rowH[j];
+
+      // Bila sisa baris + blok bawah (tanda tangan) masih muat, selesaikan di halaman ini.
+      if (remH <= pageH - top - thH - afterTableH) {
+        var rest = [];
+        for (; i < rowH.length; i++) rest.push(i);
+        pages.push(rest);
+        break;
+      }
+
+      var avail = pageH - top - thH - pfH - tableMb;
+      var rows = [], used = 0;
+      for (; i < rowH.length; i++) {
+        if (used + rowH[i] > avail) break;
+        used += rowH[i];
+        rows.push(i);
+      }
+      if (!rows.length) {
+        if (i < rowH.length) { rows.push(i); i++; }
+        else { pages.push([]); break; }
+      }
+      pages.push(rows);
+      pageIndex++;
+    }
+    return pages;
+  }
+
+  /** Menyusun raport menjadi satu atau beberapa halaman A4.
+      Jumlah lembar dihitung per siswa; tiap lembar diberi "Halaman X dari Y". */
+  function buildRaportPages(d) {
+    var nilai = d.nilai || [];
+    var allIdx = nilai.map(function (_, i) { return i; });
+
+    // Ukur tinggi tiap bagian memakai lebar kertas sebenarnya (180mm = 210mm - 2x15mm).
+    var probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;left:-10000px;top:0;width:180mm;visibility:hidden;';
+    probe.innerHTML = '<div class="raport" style="min-height:0">' +
+      rpHeadHtml(d) + rpTableHtml(d, allIdx) + rpFootHtml(d) + rpPagefootHtml(d, 1, 1) + '</div>';
+    document.body.appendChild(probe);
+
+    var rap = probe.firstChild;
+    var contRect = rap.getBoundingClientRect();
+    var table = rap.querySelector('.rp-table');
+    var tableRect = table.getBoundingClientRect();
+    var thead = table.querySelector('thead');
+    var pagefoot = rap.querySelector('.rp-pagefoot');
+
+    var topH = tableRect.top - contRect.top;
+    var thH = thead.getBoundingClientRect().height;
+    var afterTableH = contRect.bottom - tableRect.bottom;
+    var tableMb = parseFloat(getComputedStyle(table).marginBottom) || 0;
+    var pfH = pagefoot.getBoundingClientRect().height;
+
+    var rowH = [];
+    var trs = table.querySelectorAll('tbody tr');
+    for (var r = 0; r < trs.length; r++) rowH.push(trs[r].getBoundingClientRect().height);
+
+    document.body.removeChild(probe);
+
+    var pages = paginateRows(rowH, mmToPx(PAGE_CONTENT_MM), topH, thH, afterTableH, tableMb, pfH);
+    var total = pages.length;
+
+    return pages.map(function (idxList, pi) {
+      return '<div class="raport">' +
+        (pi === 0 ? rpHeadHtml(d) : '') +
+        rpTableHtml(d, idxList) +
+        (pi === total - 1 ? rpFootHtml(d) : '') +
+        rpPagefootHtml(d, pi + 1, total) +
+        '</div>';
+    });
   }
 
   function doPrint(htmlList) {
@@ -550,7 +646,7 @@
       tahun_ajaran: state.filter.tahun,
       semester: state.filter.semester
     }).then(function (data) {
-      doPrint([buildRaportHtml(data)]);
+      doPrint(buildRaportPages(data));
     }).catch(function (err) {
       toast(err.message, 'err');
     });
@@ -583,9 +679,10 @@
         });
       });
 
-      return nilaiRows.map(function (r, i) {
+      var hasil = [];
+      nilaiRows.forEach(function (r) {
         var s = siswaMap[String(r.nis)] || {};
-        return buildRaportHtml({
+        hasil = hasil.concat(buildRaportPages({
           siswa: {
             nis: String(r.nis),
             nisn: s.nisn || '',
@@ -595,11 +692,10 @@
           settings: state.settings || {},
           tahun_ajaran: state.filter.tahun,
           semester: state.filter.semester,
-          nilai: nilaiBySiswa[String(r.nis)] || [],
-          halaman: i + 1,
-          total: nilaiRows.length
-        });
+          nilai: nilaiBySiswa[String(r.nis)] || []
+        }));
       });
+      return hasil;
     });
   }
 
